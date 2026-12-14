@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!--
+  Location helper for FastKYL / data_post.html served over plain http://.
+
+  Browsers give GPS only to https:// pages (and localhost). Host this file on an https site,
+  e.g. next to ror.html on GitHub Pages: https://ranjanpandeysbp.github.io/locate.html
+  The app opens it in a small pop-up; it reads the location here and sends it back to the page
+  that opened it with postMessage. Nothing is stored or sent anywhere else.
+
+  ALLOWED_ORIGINS: app addresses that get the location as soon as the pop-up opens.
+  Any other site that opens this page has to be approved with a click, and its address is shown.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Share location</title>
+  <style>
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; }
+    main { max-width: 380px; margin: 24px auto; background: #fff; border-radius: 12px; padding: 20px 22px; box-shadow: 0 1px 3px #0002; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { margin: 8px 0; }
+    code { background: #f1f5f9; padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+    button { width: 100%; margin-top: 10px; padding: 10px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 15px; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .ok { color: #047857; } .err { color: #b91c1c; } .muted { color: #64748b; font-size: 13px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Share your location</h1>
+    <p id="who"></p>
+    <button id="share" type="button" hidden>Share my location</button>
+    <p id="msg"></p>
+    <p class="muted">Your location goes only to the page that opened this window. Nothing is saved here.</p>
+  </main>
+  <script>
+    "use strict";
+    // App addresses (scheme://host:port, no path) that are trusted without a click.
+    const ALLOWED_ORIGINS = ["http://31.97.237.200:8790"];
+
+    const $ = (id) => document.getElementById(id);
+    const say = (text, cls) => { $("msg").textContent = text; $("msg").className = cls || ""; };
+    const target = new URLSearchParams(location.hash.slice(1)).get("origin") || "";
+    const opener = window.opener;
+    const validTarget = /^https?:\/\/[^/\s]+$/.test(target);
+
+    function send(data) {
+      // postMessage only delivers if the opener really is `target`, so a site can't pose as another.
+      try { opener.postMessage(data, target); return true; } catch { return false; }
+    }
+
+    function locate() {
+      $("share").disabled = true;
+      say("Getting your location... allow it if the browser asks.");
+      if (!navigator.geolocation) {
+        if (opener) send({ type: "kyl-location-error", message: "this browser has no location support" });
+        say("This browser has no location support.", "err");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          if (opener && validTarget) {
+            if (send({ type: "kyl-location", lat: latitude, lng: longitude, accuracy })) {
+              say(`Sent (accuracy about ${Math.round(accuracy)} m). This window will close.`, "ok");
+              setTimeout(() => window.close(), 800);
+              return;
+            }
+          }
+          say(`Latitude ${latitude.toFixed(6)}, longitude ${longitude.toFixed(6)} ` +
+              `(about ${Math.round(accuracy)} m). Copy these into the app.`, "ok");
+        },
+        (err) => {
+          if (opener && validTarget) send({ type: "kyl-location-error", message: err.message || "location not available" });
+          say(`Location error: ${err.message}. Check that location is on and allowed for this site.`, "err");
+          $("share").disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+      );
+    }
+
+    $("share").addEventListener("click", locate);
+
+    if (!opener || !validTarget) {
+      $("who").textContent = "Open this window from the app's “Detect my location” button. You can still see your coordinates here.";
+      $("share").textContent = "Show my coordinates";
+      $("share").hidden = false;
+    } else if (ALLOWED_ORIGINS.includes(target)) {
+      $("who").innerHTML = "Sending your location to <code></code>.";
+      $("who").querySelector("code").textContent = target;
+      locate();
+    } else {
+      $("who").innerHTML = "<code></code> is asking for your location.";
+      $("who").querySelector("code").textContent = target;
+      $("share").hidden = false;
+    }
+  </script>
+</body>
+</html>
