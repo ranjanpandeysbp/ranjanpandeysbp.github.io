@@ -1,1477 +1,478 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Forest Revenue Info by Location</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    [hidden] { display: none !important; } /* Tailwind's flex/grid utilities would otherwise override it */
-    .bh-in { display: block; width: 100%; margin-top: .25rem; border: 1px solid #cbd5e1; border-radius: .25rem; padding: .375rem .5rem; color: #1e293b; }
-    .bh-in:focus { outline: none; box-shadow: 0 0 0 2px #10b981; }
-    .odia { font-family: "Noto Sans Oriya", "Kalinga", "Nirmala UI", sans-serif; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Whack-a-Mole AR</title>
+<meta name="claude:search" content="A web-based augmented reality whack-a-mole game. Place a wooden garden box on a real table or floor through your phone camera, then tap the moles as they pop out of nine holes before they hide. Gold moles score extra, bombs cost points, and combos multiply your score in a 60-second round. Also plays over a live camera feed or as a plain 3D game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--grass:#4fae32;--soil:#6b4226;--wood:#b9773f;--sun:#ffd23f;--ink:#24150a;--cream:#fff8e8;--red:#e63946}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:16px/1.45 Nunito,system-ui,sans-serif;color:var(--ink);background:linear-gradient(#7cc8f2 0%,#c9ecff 48%,#9fd86d 48.2%,#6dbb45 100%);user-select:none;-webkit-user-select:none}
+body.cam,body.ar{background:#000}
+h1,h2,.big,.chip b{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
+canvas{position:fixed;inset:0;z-index:1;touch-action:none;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
-<body class="bg-slate-100 min-h-screen flex items-start justify-center p-1.5 sm:p-6">
-  <div id="otpGate" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-    <form id="otpForm" class="w-full max-w-sm bg-white rounded-xl shadow-xl p-6 space-y-4" autocomplete="off">
-      <h2 class="text-lg font-semibold text-slate-800">Enter OTP</h2>
-      <p class="text-sm text-slate-500">Enter the 6-digit OTP to use this page.</p>
-      <input id="otpInput" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••"
-        class="w-full text-center tracking-[0.5em] text-2xl rounded border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      <button id="otpBtn" type="submit" class="w-full px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">Verify</button>
-      <p id="otpMsg" class="text-sm min-h-[1.25rem]"></p>
-    </form>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<style>
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none}
+body.cam #cam{display:block}
+#ui{position:fixed;inset:0;z-index:2;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+#ui button,.panel{pointer-events:auto}
+#hud{display:none;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+body.playing #hud{display:flex}
+.chip{background:var(--cream);border-radius:14px;padding:6px 12px;box-shadow:0 3px 0 rgba(0,0,0,.25);display:flex;align-items:baseline;gap:6px;font-weight:800;font-size:14px}
+.chip b{font-size:24px;line-height:1}
+#timebar{flex:1 1 120px;height:14px;background:rgba(255,248,232,.85);border-radius:9px;overflow:hidden;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+#timefill{height:100%;width:100%;background:var(--grass);transition:width .2s linear}
+#timefill.low{background:var(--red)}
+#combo{color:#a05a00}
+#combo.hot{background:var(--sun)}
+.ib{border:0;background:var(--cream);border-radius:14px;width:44px;height:44px;font:800 15px Nunito,sans-serif;color:var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.25);cursor:pointer}
+#hint{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(36,21,10,.82);color:var(--cream);padding:10px 16px;border-radius:14px;font-weight:800;text-align:center;max-width:min(90vw,420px);display:none}
+#hint.on{display:block}
+#big{position:absolute;inset:0;display:grid;place-items:center;font-size:min(34vw,180px);color:var(--sun);-webkit-text-stroke:6px var(--ink);paint-order:stroke;pointer-events:none;opacity:0}
+#big.pop{animation:pop .9s ease-out}
+@keyframes pop{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}
+.pts{position:absolute;font:400 30px "Lilita One",sans-serif;color:#fff;-webkit-text-stroke:4px var(--ink);paint-order:stroke;pointer-events:none;transform:translate(-50%,-50%);animation:rise .8s ease-out forwards}
+.pts.gold{color:var(--sun)}.pts.bad{color:var(--red)}
+@keyframes rise{to{transform:translate(-50%,-160%);opacity:0}}
+#flash{position:absolute;inset:0;background:var(--red);opacity:0;pointer-events:none}
+#flash.on{animation:flash .45s ease-out}
+@keyframes flash{0%{opacity:.5}100%{opacity:0}}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translate(-8px,4px)}50%{transform:translate(7px,-5px)}75%{transform:translate(-4px,2px)}}
+</style>
+<div id="ui">
+  <div id="hud">
+    <div class="chip">Score <b id="score">0</b></div>
+    <div id="timebar"><div id="timefill"></div></div>
+    <div class="chip" id="combo">Combo <b id="combov">0</b></div>
+    <button class="ib" id="snd" aria-label="Toggle sound">🔊</button>
+    <button class="ib" id="quit" aria-label="Back to menu">✕</button>
   </div>
-  <main inert class="w-full max-w-4xl bg-white rounded-lg sm:rounded-xl shadow p-3 sm:p-6 space-y-4 sm:space-y-5">
-    <h1 class="text-2xl font-semibold text-slate-800">Forest Revenue Info</h1>
+  <div id="hint"></div>
+  <div id="big"></div>
+  <div id="pops"></div>
+  <div id="flash"></div>
 
+  <style>
+  .panel{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:var(--cream);border-radius:24px;padding:22px 22px 20px;box-shadow:0 8px 0 var(--soil),0 18px 40px rgba(0,0,0,.3);max-height:calc(100% - 40px);overflow:auto}
+  .panel.hidden{display:none}
+  .panel h1{margin:0;font-size:clamp(34px,9vw,48px);line-height:1.02;color:var(--soil)}
+  .panel h1 span{color:var(--grass)}
+  .panel p{margin:8px 0 14px;font-size:15px}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:0;list-style:none;font-size:13px;font-weight:800}
+  .legend li{background:#f2e3c4;border-radius:10px;padding:4px 10px}
+  .btn{display:block;width:100%;min-height:52px;margin-top:10px;border:0;border-radius:16px;font:400 20px "Lilita One",sans-serif;color:var(--ink);background:#f2e3c4;box-shadow:0 4px 0 #c9a774;cursor:pointer;transition:transform .08s}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #c9a774}
+  .btn.go{background:var(--sun);box-shadow:0 4px 0 #c79a00}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn small{display:block;font:700 12px Nunito,sans-serif;opacity:.75}
+  .btn:focus-visible,.ib:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  .note{font-size:12.5px;color:#6d5a44;margin:12px 0 0}
+  .final{font-size:72px;line-height:1;color:var(--soil);margin:4px 0}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 4px;text-align:center}
+  .stats div{background:#f2e3c4;border-radius:12px;padding:8px 4px;font-size:12px;font-weight:800}
+  .stats b{display:block;font:400 22px "Lilita One",sans-serif}
+  .tag{display:inline-block;background:var(--sun);border-radius:10px;padding:2px 10px;font-weight:800;font-size:13px;margin-left:8px;vertical-align:middle}
+  </style>
+  <section class="panel" id="start">
+    <h1>Whack-a-<span>Mole</span> AR</h1>
+    <p>Moles pop out of a garden box placed in your room. Tap them before they duck back down. 60 seconds, as many bonks as you can.</p>
+    <ul class="legend"><li>Mole +1</li><li>Gold mole +3</li><li>Bomb −3</li><li>5 combo = ×2, 10 = ×3</li></ul>
+    <button class="btn go" id="bAR">Start AR<small id="arsub">Checking your device…</small></button>
+    <button class="btn" id="bCam">Play over camera<small>Works on iPhone and most phones</small></button>
+    <button class="btn" id="bFlat">Play without camera</button>
+    <p class="note" id="best">Best score: 0</p>
+  </section>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <label class="block text-sm text-slate-600">Longitude
-        <input id="lng" type="number" step="any" placeholder="85.690446"
-          class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      </label>
-      <label class="block text-sm text-slate-600">Latitude
-        <input id="lat" type="number" step="any" placeholder="20.229573"
-          class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      </label>
-    </div>
+  <section class="panel hidden" id="over">
+    <h2 style="margin:0;font-size:28px">Time's up! <span class="tag hidden" id="newbest">New best</span></h2>
+    <div class="final" id="fscore">0</div>
+    <div class="stats"><div><b id="fhits">0</b>moles hit</div><div><b id="facc">0%</b>accuracy</div><div><b id="fcombo">0</b>best combo</div></div>
+    <button class="btn go" id="bAgain">Play again</button>
+    <button class="btn" id="bMenu">Main menu</button>
+  </section>
+</div>
 
-    <div class="flex flex-wrap gap-3">
-      <button id="detectBtn"
-        class="inline-flex items-center gap-2 px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
-        <svg id="detectSpin" hidden class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
-          <path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="opacity-90"></path>
-        </svg>
-        <span id="detectLabel">Detect my location &amp; fetch</span>
-      </button>
-      <button id="fetchBtn"
-        class="px-4 py-2 rounded bg-slate-700 text-white hover:bg-slate-800 disabled:opacity-50">
-        Fetch with entered coordinates
-      </button>
-      <button id="bhulekhBtn" hidden
-        class="px-4 py-2 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
-        Bhulekh Data
-      </button>
-    </div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const $=id=>document.getElementById(id);
+const ui=$('ui'),video=$('cam');
 
-    <div id="locShare" hidden class="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-2 sm:p-3">
-      <span class="text-sm text-slate-700">Your location: <b id="locShareText" translate="no"></b></span>
-      <a id="locShareMap" target="_blank" rel="noopener" class="text-sm text-blue-700 underline">Open in Google Maps</a>
-      <span class="flex flex-wrap gap-2 sm:ml-auto">
-        <button id="locShareWa" type="button" class="px-3 py-1.5 rounded bg-green-600 text-white text-sm hover:bg-green-700">Share on WhatsApp</button>
-        <button id="locShareCopy" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-slate-700 text-sm hover:bg-slate-100">Copy</button>
-      </span>
-    </div>
+/* ---------- renderer / scene ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.xr.enabled=true;
+document.body.insertBefore(renderer.domElement,ui);
 
-    <details id="nameBox" class="group rounded-lg border border-slate-200">
-      <summary class="cursor-pointer select-none px-3 sm:px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 rounded-lg">
-        Find a location by name
-      </summary>
-      <div class="px-3 sm:px-4 pb-4 space-y-4">
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,0.01,30);
+scene.add(new THREE.HemisphereLight(0xfff4d6,0x5a4426,1.5));
 
-      <div class="space-y-2">
-        <p class="text-xs text-slate-500">Revenue village (official odisha4kgeo list, best for villages)</p>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-          <label class="text-slate-600">District<select id="pkDistrict" class="bh-in"></select></label>
-          <label class="text-slate-600">Block<select id="pkBlock" class="bh-in" disabled></select></label>
-          <label class="text-slate-600">Gram Panchayat<select id="pkGp" class="bh-in" disabled></select></label>
-          <label class="text-slate-600">Village<select id="pkVillage" class="bh-in" disabled></select></label>
-        </div>
-      </div>
+const board=new THREE.Group();scene.add(board);
+const sun=new THREE.DirectionalLight(0xffffff,2.2);
+sun.position.set(.35,1,.45);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-.5,right:.5,top:.5,bottom:-.5,near:.1,far:3});
+sun.shadow.bias=-.002;
+board.add(sun);board.add(sun.target);
 
-      <div class="space-y-2">
-        <p class="text-xs text-slate-500">Or a town, landmark or address (OpenStreetMap search; small villages are often missing)</p>
-        <form id="placeForm" class="flex gap-2">
-          <input id="placeQuery" placeholder="e.g. Jatni railway station, Khordha"
-            class="flex-1 rounded border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          <button id="placeBtn" type="submit" class="px-4 py-2 rounded bg-slate-700 text-white text-sm hover:bg-slate-800 disabled:opacity-50">Search</button>
-        </form>
-        <ul id="placeResults" class="divide-y divide-slate-100 rounded border border-slate-200 text-sm" hidden></ul>
-      </div>
-      </div>
-    </details>
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.75,...o});
+const S=.64,DEPTH=.16,HIDE=-.135,UP=-.006;
 
-    <details id="mapBox" class="rounded-lg border border-slate-200">
-      <summary class="cursor-pointer select-none px-3 sm:px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 rounded-lg">
-        Pick a location on the map (OpenStreetMap)
-      </summary>
-      <div class="px-3 sm:px-4 pb-4 space-y-2">
-        <p class="text-xs text-slate-500">Search for a place to move the map there, then click the map (or drag the pin) to set the coordinates. Zoom in to pick an exact plot.</p>
-        <form id="mapSearchForm" class="flex gap-2">
-          <input id="mapSearchQuery" placeholder="Search the map: town, landmark or address (e.g. Lingaraj Temple)"
-            class="flex-1 rounded border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          <button id="mapSearchBtn" type="submit" class="px-4 py-2 rounded bg-slate-700 text-white text-sm hover:bg-slate-800 disabled:opacity-50">Go</button>
-        </form>
-        <ul id="mapSearchResults" class="divide-y divide-slate-100 rounded border border-slate-200 text-sm max-h-40 overflow-auto" hidden></ul>
-        <div id="pickMap" class="w-full rounded border border-slate-200 bg-slate-50" style="height: 380px"></div>
-        <p id="mapMsg" class="text-xs text-slate-500"></p>
-      </div>
-    </details>
+/* ---------- garden box ---------- */
+const woodM=M(0xb9773f),darkWoodM=M(0x8a5229),soilM=M(0x6b4226,{roughness:1}),grassM=M(0x4fae32,{roughness:.95}),holeM=M(0x1c1007,{roughness:1});
+const crate=new THREE.Mesh(new THREE.BoxGeometry(S,DEPTH,S),woodM);crate.position.y=-DEPTH/2;crate.castShadow=true;board.add(crate);
+for(let i=1;i<4;i++){const l=new THREE.Mesh(new THREE.BoxGeometry(S+.002,.004,S+.002),darkWoodM);l.position.y=-i*DEPTH/4;board.add(l);}
+const grass=new THREE.Mesh(new THREE.BoxGeometry(S,.012,S),grassM);grass.position.y=.006;grass.receiveShadow=true;board.add(grass);
+[[S+.08,.04,0,S/2+.02],[S+.08,.04,0,-S/2-.02],[.04,S,S/2+.02,0],[.04,S,-S/2-.02,0]].forEach(([w,d,x,z])=>{
+  const r=new THREE.Mesh(new THREE.BoxGeometry(w,.06,d),darkWoodM);r.position.set(x,-.005,z);r.castShadow=r.receiveShadow=true;board.add(r);});
 
-    <p id="pkStatus" class="text-sm text-slate-600"></p>
+// tufts and flowers
+const tuftG=new THREE.ConeGeometry(.006,.03,5),tuftM=M(0x3d8f25);
+const stemG=new THREE.CylinderGeometry(.0015,.0015,.03,4),petalG=new THREE.SphereGeometry(.008,8,6);
+const spots=[[-.095,-.095],[.095,-.095],[-.095,.095],[.095,.095],[0,-.28],[-.28,0],[.28,.0],[0,.28],[-.28,-.28],[.28,.28],[.28,-.28],[-.28,.28]];
+spots.forEach(([x,z],i)=>{
+  if(i%3===0){const s=new THREE.Mesh(stemG,tuftM);s.position.set(x,.027,z);board.add(s);
+    const p=new THREE.Mesh(petalG,M([0xffd23f,0xffffff,0xff8fab][i%3?1:(i/3)%3|0]));p.position.set(x,.044,z);board.add(p);}
+  for(let k=0;k<3;k++){const t=new THREE.Mesh(tuftG,tuftM);t.position.set(x+(k-1)*.009,.026,z+(k%2)*.006);t.rotation.z=(k-1)*.35;board.add(t);}
+});
 
-    <div id="status" class="text-sm text-slate-600"></div>
+/* ---------- moles ---------- */
+function makeMole(gold){
+  const g=new THREE.Group();
+  const fur=gold?M(0xffc629,{metalness:.55,roughness:.3}):M(0x7a4b2e,{roughness:.9});
+  const pink=M(0xff8fa3),white=M(0xffffff,{roughness:.3}),black=M(0x111111,{roughness:.2});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.047,.03,6,18),fur);body.position.y=.062;g.add(body);
+  const belly=new THREE.Mesh(new THREE.SphereGeometry(.035,16,12),gold?M(0xfff0a8,{metalness:.3}):M(0xd9a679));belly.scale.set(1,1.1,.5);belly.position.set(0,.045,.03);g.add(belly);
+  [-1,1].forEach(s=>{
+    const e=new THREE.Mesh(new THREE.SphereGeometry(.0095,12,10),black);e.position.set(s*.018,.094,.04);g.add(e);
+    const h=new THREE.Mesh(new THREE.SphereGeometry(.003,6,6),white);h.position.set(s*.018+.003,.098,.048);g.add(h);
+    const ear=new THREE.Mesh(new THREE.SphereGeometry(.012,10,8),fur);ear.scale.z=.5;ear.position.set(s*.036,.112,0);g.add(ear);
+    const paw=new THREE.Mesh(new THREE.SphereGeometry(.013,10,8),pink);paw.scale.y=.7;paw.position.set(s*.03,.022,.04);g.add(paw);
+  });
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(.012,12,10),pink);nose.position.set(0,.079,.049);g.add(nose);
+  const tooth=new THREE.Mesh(new THREE.BoxGeometry(.014,.012,.004),white);tooth.position.set(0,.064,.047);g.add(tooth);
+  if(gold){const c=new THREE.Mesh(new THREE.CylinderGeometry(.026,.022,.022,8,1,true),M(0xffe066,{metalness:.8,roughness:.2,side:THREE.DoubleSide}));c.position.y=.128;g.add(c);}
+  g.traverse(o=>{if(o.isMesh)o.castShadow=true});
+  return g;
+}
+function makeBomb(){
+  const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.05,20,16),M(0x222831,{metalness:.3,roughness:.4}));b.position.y=.055;g.add(b);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.012,12),M(0x555555,{metalness:.6}));cap.position.y=.106;g.add(cap);
+  const fuse=new THREE.Mesh(new THREE.CylinderGeometry(.003,.003,.03,6),M(0xd4b483));fuse.position.set(.006,.123,0);fuse.rotation.z=-.3;g.add(fuse);
+  const spark=new THREE.Mesh(new THREE.SphereGeometry(.009,8,8),new THREE.MeshBasicMaterial({color:0xffa31a}));spark.position.set(.011,.139,0);g.add(spark);g.userData.spark=spark;
+  [-1,1].forEach(s=>{const e=new THREE.Mesh(new THREE.BoxGeometry(.016,.004,.003),new THREE.MeshBasicMaterial({color:0xff3b3b}));e.position.set(s*.016,.07,.049);e.rotation.z=s*.35;g.add(e);});
+  g.traverse(o=>{if(o.isMesh)o.castShadow=true});
+  return g;
+}
 
-    <section id="result" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+const holes=[];
+const discG=new THREE.CircleGeometry(.066,32),ringG=new THREE.TorusGeometry(.068,.014,8,32),boxG=new THREE.CylinderGeometry(.085,.085,.17,12),invisM=new THREE.MeshBasicMaterial({visible:false});
+for(let i=0;i<9;i++){
+  const x=(i%3-1)*.19,z=(Math.floor(i/3)-1)*.19;
+  const hg=new THREE.Group();hg.position.set(x,0,z);board.add(hg);
+  const disc=new THREE.Mesh(discG,holeM);disc.rotation.x=-Math.PI/2;disc.position.y=.0125;hg.add(disc);
+  const ring=new THREE.Mesh(ringG,soilM);ring.rotation.x=-Math.PI/2;ring.position.y=.013;ring.receiveShadow=true;hg.add(ring);
+  const obj=new THREE.Group();obj.position.y=HIDE;obj.visible=false;hg.add(obj);
+  const v={mole:makeMole(false),gold:makeMole(true),bomb:makeBomb()};
+  for(const k in v)obj.add(v[k]);
+  const box=new THREE.Mesh(boxG,invisM);box.position.y=.07;hg.add(box);
+  holes.push({i,x,z,obj,v,box,state:'down',kind:'mole',t:0,up:1,y:HIDE,ph:Math.random()*6});
+}
 
-    <section id="bhulekhPanel" hidden class="space-y-4 border-t border-slate-200 pt-5">
-      <div class="flex items-baseline justify-between gap-3 flex-wrap">
-        <h2 class="text-xl font-semibold text-slate-800">Bhulekh Record of Rights</h2>
-        <div class="flex items-center gap-3">
-          <span id="bhDirty" hidden class="text-xs text-amber-700">Values changed</span>
-          <button id="bhReload" disabled title="Fetch the RoR again with the values below"
-            class="px-3 py-1.5 rounded text-sm border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            &#x21bb; Reload RoR
-          </button>
-        </div>
-      </div>
-      <p class="text-xs text-slate-500 -mt-2">Values sent to bhulekh.ori.nic.in (editable)</p>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm">
-        <label class="text-slate-600">District<input id="bhDistrict" class="bh-in" /></label>
-        <label class="text-slate-600">Tahasil<input id="bhTahasil" class="bh-in" /></label>
-        <label class="text-slate-600">Village<input id="bhVillage" class="bh-in" /></label>
-        <label class="text-slate-600">RI circle<input id="bhRi" class="bh-in" placeholder="auto" /></label>
-        <label class="text-slate-600">Khatiyan<input id="bhKhatiyan" class="bh-in" /></label>
-        <label class="text-slate-600">Plot<input id="bhPlot" class="bh-in" /></label>
-      </div>
-      <p id="bhHint" class="text-xs text-slate-500"></p>
-      <div id="bhStatus" class="text-sm"></div>
-      <div id="trBar" hidden class="rounded-lg border border-slate-200 bg-slate-50 p-2 sm:p-3 space-y-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <button id="trBtn" class="px-3 py-1.5 rounded bg-indigo-600 text-white text-sm hover:bg-indigo-700 disabled:opacity-50">
-            Translate to English
-          </button>
-          <button id="trToggle" hidden class="px-3 py-1.5 rounded border border-slate-300 text-sm text-slate-700 hover:bg-white">
-            Show Odia
-          </button>
-          <span id="trStatus" class="text-sm text-slate-600"></span>
-        </div>
-        <div id="trCreds" hidden class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end text-sm">
-          <label class="text-slate-600">LLM API URL
-            <input id="trUrl" class="bh-in" value="http://127.0.0.1:8000" /></label>
-          <label class="text-slate-600">LLM API token key
-            <input id="trToken" class="bh-in" type="password" autocomplete="off" placeholder="paste token key" /></label>
-          <button id="trForget" class="px-3 py-1.5 rounded border border-slate-300 text-slate-600 hover:bg-white">Forget token</button>
-          <p class="text-xs text-slate-500 sm:col-span-3">Kept only in this browser tab (sessionStorage), sent to the local proxy and on to that API.
-            Translation is machine-generated; check it against the Odia original before relying on it.</p>
-        </div>
-      </div>
-      <div id="bhResult" class="space-y-4"></div>
-    </section>
+/* ---------- hammer, particles, reticle ---------- */
+const hammer=new THREE.Group();
+const head=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.07,20),M(0xe63946,{roughness:.4}));head.position.y=.035;hammer.add(head);
+[.004,.066].forEach(y=>{const b=new THREE.Mesh(new THREE.CylinderGeometry(.031,.031,.008,20),M(0xffd23f));b.position.y=y;hammer.add(b);});
+const handle=new THREE.Mesh(new THREE.CylinderGeometry(.007,.009,.18,10),M(0xc68b4e));handle.rotation.x=Math.PI/2-.35;handle.position.set(0,.066,.085);hammer.add(handle);
+hammer.traverse(o=>{if(o.isMesh)o.castShadow=true});
+hammer.visible=false;board.add(hammer);
+const swing={t:9,target:new THREE.Vector3()};
 
-    <!-- Save or share the results above (plot details + RoR, in the language shown) -->
-    <div id="exportBar" hidden class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:p-3">
-      <span class="w-full sm:w-auto sm:mr-auto text-sm font-medium text-slate-700">Save or share these results</span>
-      <button id="exDownload" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-sm text-slate-700 hover:bg-slate-100">Download</button>
-      <button id="exPrint" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-sm text-slate-700 hover:bg-slate-100">Print / PDF</button>
-      <button id="exWhatsApp" type="button" class="px-3 py-1.5 rounded bg-emerald-600 text-white text-sm hover:bg-emerald-700">WhatsApp</button>
-      <p id="exMsg" class="w-full text-xs text-slate-500"></p>
-    </div>
+const parts=[],partG=new THREE.BoxGeometry(.012,.012,.012);
+for(let i=0;i<60;i++){const p=new THREE.Mesh(partG,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true}));p.visible=false;p.userData={v:new THREE.Vector3(),life:0};board.add(p);parts.push(p);}
+function burst(pos,colors,n=12,pow=.9){
+  let c=0;for(const p of parts){if(p.visible)continue;
+    p.visible=true;p.position.copy(pos);p.material.color.set(colors[c%colors.length]);p.material.opacity=1;
+    const a=Math.random()*Math.PI*2;p.userData.v.set(Math.cos(a)*pow*.6*Math.random(),pow*(.6+Math.random()*.6),Math.sin(a)*pow*.6*Math.random());
+    p.userData.life=.6+Math.random()*.25;p.scale.setScalar(.6+Math.random()*.9);if(++c>=n)break;}
+}
 
-    <details>
-      <summary class="cursor-pointer text-sm font-medium text-slate-500">Raw response</summary>
-      <pre id="output" translate="no"
-        class="mt-2 bg-slate-900 text-green-300 text-xs rounded p-3 sm:p-4 overflow-auto max-h-96 whitespace-pre-wrap break-words">No data yet.</pre>
-    </details>
-  </main>
+const reticle=new THREE.Mesh(new THREE.RingGeometry(.09,.11,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd23f}));
+reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
 
-  <script>
-    const URL_ENDPOINT = "https://odisha4kgeo.in/index.php/mapview/showForestRevenueInfo";
-    const $ = (id) => document.getElementById(id);
+/* ---------- sound ---------- */
+let ac=null,muted=false;
+function audio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume();}catch(e){}}
+function tone(f1,f2,dur,type='square',vol=.12,delay=0){
+  if(!ac||muted)return;const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+.02);}
+const sfx={
+  hit:()=>{tone(620,160,.13);tone(90,60,.08,'sine',.25);},
+  gold:()=>[660,880,1320].forEach((f,i)=>tone(f,f*1.01,.11,'triangle',.13,i*.07)),
+  bomb:()=>{tone(220,35,.45,'sawtooth',.22);tone(120,30,.5,'square',.12,.03);},
+  miss:()=>tone(150,70,.1,'sine',.22),
+  tick:()=>tone(520,520,.1,'sine',.12),
+  go:()=>tone(880,880,.25,'triangle',.15),
+  end:()=>[784,659,523,392].forEach((f,i)=>tone(f,f,.16,'triangle',.13,i*.12)),
+};
 
-    function setStatus(msg, kind = "info") {
-      const colors = { info: "text-slate-600", ok: "text-green-700", error: "text-red-600" };
-      $("status").className = "text-sm " + colors[kind];
-      $("status").textContent = msg;
+/* ---------- game state ---------- */
+const G={phase:'idle',score:0,time:60,combo:0,bestCombo:0,hits:0,swings:0,cd:0,spawn:0,lastCd:0};
+const DURATION=60;
+let best=0;try{best=+localStorage.getItem('wam-best')||0}catch(e){}
+let mode='flat',placed=true,hitSource=null,session=null;
+$('best').textContent='Best score: '+best;
+
+function setPanel(id){['start','over'].forEach(p=>$(p).classList.toggle('hidden',p!==id));}
+function hint(t){$('hint').textContent=t||'';$('hint').classList.toggle('on',!!t);}
+function big(t){const b=$('big');b.textContent=t;b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');}
+
+function resetHoles(){for(const h of holes){h.state='down';h.y=HIDE;h.obj.position.y=HIDE;h.obj.visible=false;h.obj.scale.set(1,1,1);}}
+function startGame(){
+  audio();resetHoles();
+  Object.assign(G,{phase:'count',score:0,time:DURATION,combo:0,bestCombo:0,hits:0,swings:0,cd:3,spawn:.6,lastCd:4});
+  setPanel(null);hint('');document.body.classList.add('playing');
+}
+function endGame(){
+  G.phase='over';sfx.end();
+  for(const h of holes)if(h.state==='up')h.state='down';
+  const nb=G.score>best;if(nb){best=G.score;try{localStorage.setItem('wam-best',best)}catch(e){}}
+  $('fscore').textContent=G.score;$('fhits').textContent=G.hits;
+  $('facc').textContent=(G.swings?Math.round(G.hits/G.swings*100):0)+'%';$('fcombo').textContent=G.bestCombo;
+  $('newbest').classList.toggle('hidden',!nb);$('newbest').style.display=nb?'':'none';
+  $('best').textContent='Best score: '+best;
+  document.body.classList.remove('playing');setPanel('over');
+}
+function toMenu(){
+  if(session){session.end();return;}
+  G.phase='idle';document.body.classList.remove('playing','cam');
+  stopCam();hint('');setPanel('start');
+}
+
+function spawn(prog){
+  const active=holes.filter(h=>h.state!=='down').length;
+  if(active>=2+Math.floor(prog*2.5))return;
+  const free=holes.filter(h=>h.state==='down'&&h.y<=HIDE+.005);if(!free.length)return;
+  const h=free[Math.random()*free.length|0];
+  let kind='mole';
+  if(G.phase==='play'){const r=Math.random();kind=r<.1?'gold':r<.1+.06+.12*prog?'bomb':'mole';}
+  h.kind=kind;for(const k in h.v)h.v[k].visible=k===kind;
+  h.state='up';h.t=0;h.obj.visible=true;h.obj.scale.set(1,1,1);
+  const base=G.phase==='play'?THREE.MathUtils.lerp(1.25,.62,prog):1.6;
+  h.up=kind==='gold'?base*.7:kind==='bomb'?base*1.3:base;
+}
+
+const pops=$('pops'),tmpV=new THREE.Vector3();
+function popText(localPos,txt,cls){
+  tmpV.copy(localPos);board.localToWorld(tmpV);
+  tmpV.project(renderer.xr.isPresenting?renderer.xr.getCamera():camera);
+  if(tmpV.z>1)return;
+  const d=document.createElement('div');d.className='pts '+(cls||'');d.textContent=txt;
+  d.style.left=((tmpV.x+1)/2*innerWidth)+'px';d.style.top=((1-tmpV.y)/2*innerHeight)+'px';
+  pops.appendChild(d);setTimeout(()=>d.remove(),800);
+}
+function shake(){ui.classList.remove('shake');void ui.offsetWidth;ui.classList.add('shake');const f=$('flash');f.classList.remove('on');void f.offsetWidth;f.classList.add('on');try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}}
+
+function whack(h){
+  const top=new THREE.Vector3(h.x,.11,h.z);
+  h.state='hit';h.t=0;h.obj.scale.set(1.25,.5,1.25);
+  if(h.kind==='bomb'){
+    G.score=Math.max(0,G.score-3);G.combo=0;sfx.bomb();shake();
+    burst(top,[0x222831,0xff7a00,0xffd23f,0x555555],22,1.3);popText(top,'−3','bad');return;
+  }
+  G.hits++;G.combo++;G.bestCombo=Math.max(G.bestCombo,G.combo);
+  const mult=G.combo>=10?3:G.combo>=5?2:1,pts=(h.kind==='gold'?3:1)*mult;
+  G.score+=pts;
+  if(h.kind==='gold'){sfx.gold();burst(top,[0xffd23f,0xffffff,0xffe066],18,1.1);}
+  else{sfx.hit();burst(top,[0x6b4226,0xffd23f,0x8a5229],12);}
+  popText(top,'+'+pts+(mult>1?' ×'+mult:''),h.kind==='gold'?'gold':'');
+  try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+}
+
+const ray=new THREE.Raycaster(),targets=[...holes.map(h=>h.box),grass];
+function handleRay(){
+  if(G.phase!=='play')return;
+  const hits=ray.intersectObjects(targets,false);if(!hits.length)return;
+  G.swings++;
+  let m=null;for(const x of hits){const h=holes.find(o=>o.box===x.object);if(h&&h.state==='up'&&h.y>-.075){m=h;break;}}
+  if(m){whack(m);swing.target.set(m.x,.11,m.z);}
+  else{
+    const g=hits.find(x=>x.object===grass)||hits[0];
+    const p=board.worldToLocal(g.point.clone());p.y=.014;
+    swing.target.copy(p);G.combo=0;sfx.miss();burst(p,[0x6b4226,0x4fae32],7,.5);
+  }
+  swing.t=0;hammer.visible=true;
+}
+
+/* ---------- input: flat / camera mode ---------- */
+const ndc=new THREE.Vector2();
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(renderer.xr.isPresenting)return;
+  ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(ndc,camera);handleRay();
+});
+
+/* ---------- input: WebXR ---------- */
+const ctrl=renderer.xr.getController(0);scene.add(ctrl);
+const rotM=new THREE.Matrix4();
+ctrl.addEventListener('select',()=>{
+  if(!placed){
+    if(!reticle.visible)return;
+    board.position.setFromMatrixPosition(reticle.matrix);
+    const cp=new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
+    board.rotation.set(0,Math.atan2(cp.x-board.position.x,cp.z-board.position.z),0);
+    board.visible=true;placed=true;reticle.visible=false;startGame();return;
+  }
+  rotM.identity().extractRotation(ctrl.matrixWorld);
+  ray.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+  ray.ray.direction.set(0,0,-1).applyMatrix4(rotM);
+  handleRay();
+});
+// taps on overlay buttons should not also whack
+document.querySelectorAll('#ui button,.panel').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+
+async function startAR(){
+  audio();
+  try{
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:ui}});
+  }catch(e){$('arsub').textContent='AR could not start here. Try camera mode.';session=null;return;}
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  mode='ar';placed=false;board.visible=false;document.body.classList.add('ar');
+  resetHoles();G.phase='idle';setPanel(null);
+  const viewer=await session.requestReferenceSpace('viewer');
+  hitSource=await session.requestHitTestSource({space:viewer});
+  hint('Move your phone slowly over a table or the floor. When the yellow ring appears, tap to place the garden.');
+  session.addEventListener('end',()=>{
+    session=null;hitSource=null;mode='flat';placed=true;reticle.visible=false;
+    board.position.set(0,0,0);board.rotation.set(0,0,0);board.visible=true;
+    document.body.classList.remove('ar','playing');G.phase='idle';hint('');setPanel('start');fit();
+  });
+}
+
+let stream=null;
+async function startCam(){
+  audio();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    video.srcObject=stream;await video.play();document.body.classList.add('cam');
+  }catch(e){
+    document.body.classList.remove('cam');
+    startGame();hint('Camera not available here, so you are playing without it.');setTimeout(()=>hint(''),2600);return;
+  }
+  startGame();
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;}}
+
+/* ---------- buttons ---------- */
+$('bAR').onclick=startAR;
+$('bCam').onclick=startCam;
+$('bFlat').onclick=()=>{document.body.classList.remove('cam');stopCam();startGame();};
+$('bAgain').onclick=startGame;
+$('bMenu').onclick=toMenu;
+$('quit').onclick=()=>{G.phase='idle';toMenu();};
+$('snd').onclick=()=>{muted=!muted;$('snd').textContent=muted?'🔇':'🔊';audio();};
+
+const arBtn=$('bAR');arBtn.disabled=true;
+const noAR=()=>{$('arsub').textContent='Needs Chrome on an ARCore Android phone, on an HTTPS page';};
+if(navigator.xr&&navigator.xr.isSessionSupported){
+  navigator.xr.isSessionSupported('immersive-ar').then(ok=>{
+    if(ok){arBtn.disabled=false;$('arsub').textContent='Place the game on a real table or floor';}else noAR();
+  }).catch(noAR);
+}else noAR();
+
+/* ---------- camera fit for non-AR ---------- */
+function fit(){
+  if(renderer.xr.isPresenting)return;
+  renderer.setSize(innerWidth,innerHeight);
+  const a=innerWidth/innerHeight;camera.aspect=a;
+  const v=THREE.MathUtils.degToRad(camera.fov/2),h=Math.atan(Math.tan(v)*a);
+  const d=Math.max(.44/Math.tan(h),.4/Math.tan(v));
+  const el=THREE.MathUtils.degToRad(54);
+  camera.position.set(0,Math.sin(el)*d,Math.cos(el)*d);camera.lookAt(0,-.01,.03);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize',fit);fit();
+
+/* ---------- loop ---------- */
+const clock=new THREE.Clock();
+const timefill=$('timefill'),scoreEl=$('score'),comboV=$('combov'),comboChip=$('combo');
+renderer.setAnimationLoop((t,frame)=>{
+  const dt=Math.min(clock.getDelta(),.05),now=t/1000;
+
+  if(frame&&hitSource&&!placed){
+    const res=frame.getHitTestResults(hitSource);
+    if(res.length){const pose=res[0].getPose(renderer.xr.getReferenceSpace());reticle.visible=true;reticle.matrix.fromArray(pose.transform.matrix);}
+    else reticle.visible=false;
+  }
+
+  if(G.phase==='count'){
+    G.cd-=dt;const c=Math.ceil(G.cd);
+    if(c!==G.lastCd&&c>0){big(c);sfx.tick();G.lastCd=c;}
+    if(G.cd<=0){G.phase='play';big('Go!');sfx.go();}
+  }else if(G.phase==='play'){
+    G.time-=dt;const prog=1-G.time/DURATION;
+    G.spawn-=dt;if(G.spawn<=0){G.spawn=THREE.MathUtils.lerp(.8,.38,prog)*(.7+Math.random()*.6);spawn(prog);}
+    if(G.time<=0){G.time=0;endGame();}
+  }else if(G.phase==='idle'&&placed){
+    G.spawn-=dt;if(G.spawn<=0){G.spawn=.9+Math.random()*.8;spawn(0);}
+  }
+
+  for(const h of holes){
+    if(h.state==='up'){
+      h.t+=dt;h.y+=(UP-h.y)*Math.min(1,dt*16);
+      if(h.t>h.up){h.state='down';if(G.phase==='play'&&h.kind!=='bomb')G.combo=0;}
+      h.obj.rotation.z=Math.sin(now*5+h.ph)*.07;
+      if(h.kind==='bomb'){const s=h.v.bomb.userData.spark;s.scale.setScalar(.8+Math.random()*.6);}
+    }else if(h.state==='hit'){
+      h.t+=dt;h.obj.scale.lerp(new THREE.Vector3(1,1,1),Math.min(1,dt*6));
+      if(h.t>.12)h.y=Math.max(HIDE,h.y-dt*1.4);
+      if(h.y<=HIDE)h.state='down';
+    }else{
+      h.y=Math.max(HIDE,h.y-dt*.75);
     }
-
-    function setBusy(busy) {
-      $("detectBtn").disabled = busy;
-      $("fetchBtn").disabled = busy;
-    }
-
-    const esc = (v) => String(v === null || v === undefined || v === "" ? "—" : v)
-      .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-    function card(title, rows, extra = "") {
-      const items = rows.map(([k, v]) =>
-        `<div class="flex justify-between gap-3 py-1 border-b border-slate-100 last:border-0">` +
-        `<dt class="text-slate-500">${esc(k)}</dt>` +
-        `<dd class="font-medium text-slate-800 text-right break-words">${esc(v)}</dd></div>`).join("");
-      return `<div class="rounded-lg border border-slate-200 p-3 sm:p-4">` +
-        `<h3 class="font-semibold text-slate-700 mb-2">${esc(title)}</h3>` +
-        `<dl class="text-sm">${items}</dl>${extra}</div>`;
-    }
-
-    function polygonSvg(geomStr) {
-      let geom;
-      try { geom = JSON.parse(geomStr); } catch { return ""; }
-      // Polygon: [ring, ...]; MultiPolygon: [[ring, ...], ...]
-      const rings = geom.type === "MultiPolygon" ? (geom.coordinates || []).flat() : (geom.coordinates || []);
-      const pts = rings.flat();
-      if (!pts.length) return "";
-      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      const minX = Math.min(...xs), maxX = Math.max(...xs);
-      const minY = Math.min(...ys), maxY = Math.max(...ys);
-      const pad = 10;
-      const scale = 280 / (Math.max(maxX - minX, maxY - minY) || 1e-9);
-      const w = (maxX - minX) * scale + 2 * pad, h = (maxY - minY) * scale + 2 * pad;
-      const d = rings.map((r) => "M" + r.map(([x, y]) =>
-        `${((x - minX) * scale + pad).toFixed(1)},${((maxY - y) * scale + pad).toFixed(1)}`).join("L") + "Z").join("");
-      return `<svg viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" class="w-full max-h-72 mt-3 bg-slate-50 rounded">` +
-        `<path d="${d}" fill="rgba(22,163,74,0.35)" stroke="#15803d" stroke-width="1.5" /></svg>`;
-    }
-
-    // Run one renderer; if it throws, show a small note in its place instead of losing the rest.
-    function safe(label, fn) {
-      try { return fn() || ""; } catch (err) {
-        console.error(label, err);
-        return `<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">` +
-          `Could not display ${esc(label)}: ${esc(err.message)}</div>`;
-      }
-    }
-
-    // fetch + timeout + JSON-or-text; throws Error with .kind = "network" | "timeout" | "http" | "format"
-    async function getJSON(url, opts = {}, timeoutMs = 90000) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), timeoutMs);
-      let res, text;
-      if (url.startsWith(PROXY_BASE + "/api/")) {
-        opts = { ...opts, headers: { ...(opts.headers || {}), "X-Session": sessionStorage.getItem("otpSession") || "" } };
-      }
-      try {
-        res = await fetch(url, { ...opts, signal: ctl.signal });
-        text = await res.text();
-      } catch (e) {
-        const err = new Error(e.name === "AbortError" ? `no answer after ${timeoutMs / 1000} s` : e.message);
-        err.kind = e.name === "AbortError" ? "timeout" : "network";
-        throw err;
-      } finally { clearTimeout(timer); }
-      if (res.status === 401 && url.startsWith(PROXY_BASE + "/api/") && /"auth"\s*:\s*true/.test(text)) {
-        sessionStorage.removeItem("otpSession");
-        showOtpGate("Your OTP session expired. Enter the OTP again, then retry.");
-        const err = new Error("OTP session expired");
-        err.kind = "auth";
-        throw err;
-      }
-      try { return { status: res.status, data: JSON.parse(text) }; } catch {
-        const err = new Error(`HTTP ${res.status}, not JSON: ${text.replace(/\s+/g, " ").slice(0, 160)}`);
-        err.kind = res.ok ? "format" : "http";
-        err.text = text;
-        throw err;
-      }
-    }
-
-    function renderResult(data) {
-      const el = $("result");
-      const post = data && typeof data === "object" ? data.post : null;
-      const parts = [];
-      if (data && String(data.status) !== "1" && data.status !== undefined) {
-        parts.push(`<p class="text-sm text-red-600 md:col-span-2">Status: ${esc(data.status)} ${esc(data.error_code)}</p>`);
-      }
-      if (!post) {
-        parts.push(`<p class="text-sm text-amber-700 md:col-span-2">No structured data found in the response (see Raw response).</p>`);
-        el.innerHTML = parts.join("");
-        prepareBhulekh(null);
-        return;
-      }
-      const list = (x) => (Array.isArray(x) ? x : x ? [x] : []);
-
-      list(post.revenue).forEach((r, i) => {
-        parts.push(safe(`revenue record ${i + 1}`, () => {
-          const sqm = parseFloat(r.sqm);
-          return card("Revenue / Plot details", [
-            ["Village", r.revenue_village_name], ["Village code", r.revenue_village_code],
-            ["Gram Panchayat", r.grampanchayat_name], ["Tehsil", r.tehsil_name], ["Block", r.block_name],
-            ["District", r.district_name], ["State", r.state_name], ["Plot no.", r.plotno],
-            ["Khata no.", r.khatano], ["Thana no.", r.thanano],
-            ["Plot area", isNaN(sqm) ? null : `${sqm.toLocaleString(undefined, { maximumFractionDigits: 2 })} sq. m`],
-          ]);
-        }));
-        parts.push(safe("plot shape", () => {
-          const svg = polygonSvg(r.geom);
-          return `<div class="rounded-lg border border-slate-200 p-3 sm:p-4"><h3 class="font-semibold text-slate-700">Plot shape</h3>` +
-            (svg || `<p class="text-sm text-slate-500 mt-2">No drawable shape in the response.</p>`) + `</div>`;
-        }));
-      });
-      list(post.ror).forEach((r) => parts.push(safe("RoR summary", () => card("Record of Rights (RoR)", [
-        ["Land type", r.LandType], ["Owner", r.Owner], ["Area (acre)", r.Area_Acre],
-        ["Area (hectare)", r.Area_Hect], ["Rights type", r.Rights_Type], ["Status", r.RoR_Status],
-      ]))));
-      list(post.police).forEach((p) => parts.push(safe("police station", () =>
-        card("Police station", [["Name", p.cctns_ps_n], ["Code", p.ps_cd]]))));
-      list(post.nearest_ps).forEach((n) => parts.push(safe("nearest police station", () => {
-        let loc = null;
-        try { loc = JSON.parse(n.nearest_ps).coordinates.join(", "); } catch { /* shown as — */ }
-        const dist = parseFloat(n.distance);
-        return card("Nearest police station", [
-          ["Distance", isNaN(dist) ? null : `${dist.toFixed(0)} m (${(dist / 1000).toFixed(2)} km)`],
-          ["Location (lng, lat)", loc],
-        ]);
-      })));
-
-      el.innerHTML = parts.join("") || `<p class="text-sm text-slate-500 md:col-span-2">No records found for this location.</p>`;
-      prepareBhulekh(list(post.revenue)[0] || null);
-    }
-
-    // ---- Bhulekh (bhulekh.ori.nic.in) RoR lookup via local proxy (bhulekh_proxy.py) ----
-    // Bhulekh is an ASP.NET postback form behind a session cookie, so the browser can't drive it
-    // directly; the proxy walks District -> Tahasil -> Village -> Plot/Khatiyan and returns JSON.
-    // Served by bhulekh_proxy.py (directly or behind nginx): same origin. Opened as a file: the local proxy.
-    const PROXY_BASE = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8790";
-    const BHULEKH_API = PROXY_BASE + "/api/bhulekh";
-
-    // ---- OTP gate: checked by the proxy, which returns a session token kept for this tab ----
-    function otpMsg(msg, kind = "error") {
-      $("otpMsg").className = "text-sm min-h-[1.25rem] " + (kind === "error" ? "text-red-600" : "text-slate-500");
-      $("otpMsg").textContent = msg;
-    }
-    function showOtpGate(msg = "") {
-      $("otpGate").hidden = false;
-      document.querySelector("main").inert = true;  // nothing behind the prompt is clickable or tabbable
-      $("otpInput").value = "";
-      otpMsg(msg, msg ? "error" : "info");
-      setTimeout(() => $("otpInput").focus(), 0);
-    }
-    function hideOtpGate() { $("otpGate").hidden = true; document.querySelector("main").inert = false; }
-
-    $("otpForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const otp = $("otpInput").value.trim();
-      if (!/^\d{6}$/.test(otp)) { otpMsg("Enter the 6-digit OTP."); return; }
-      $("otpBtn").disabled = true;
-      otpMsg("Checking...", "info");
-      try {
-        const res = await fetch(PROXY_BASE + "/api/otp", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ otp }),
-        });
-        let data = {};
-        try { data = await res.json(); } catch { /* handled below */ }
-        if (data.ok && data.session) {
-          sessionStorage.setItem("otpSession", data.session);
-          hideOtpGate();
-        } else {
-          otpMsg(data.error || `Could not verify (HTTP ${res.status}).`);
-          $("otpInput").select();
-        }
-      } catch {
-        otpMsg(`Cannot reach the proxy at ${PROXY_BASE}. Start it with: python bhulekh_proxy.py, then try again.`);
-      } finally {
-        $("otpBtn").disabled = false;
-      }
-    });
-
-    (async function initOtpGate() {  // first load: reuse this tab's session if still valid, else ask
-      const token = sessionStorage.getItem("otpSession");
-      if (token) {
-        try {
-          const res = await fetch(PROXY_BASE + "/api/session", { headers: { "X-Session": token } });
-          if ((await res.json()).ok) { hideOtpGate(); return; }
-        } catch { /* proxy down: fall through and ask */ }
-        sessionStorage.removeItem("otpSession");
-      }
-      showOtpGate();
-    })();
-
-    // ---- Reload RoR when the Bhulekh values were edited after a fetch ----
-    const BH_FIELDS = ["bhDistrict", "bhTahasil", "bhVillage", "bhRi", "bhKhatiyan", "bhPlot"];
-    let lastSent = null;
-    const bhSnapshot = () => BH_FIELDS.map((id) => $(id).value.trim()).join("|");
-    function updateDirty() {
-      const dirty = lastSent !== null && bhSnapshot() !== lastSent;
-      $("bhDirty").hidden = !dirty;
-      $("bhReload").disabled = lastSent === null || $("bhulekhBtn").disabled;
-      $("bhReload").classList.toggle("bg-emerald-600", dirty);
-      $("bhReload").classList.toggle("text-white", dirty);
-      $("bhReload").classList.toggle("hover:bg-emerald-700", dirty);
-    }
-    BH_FIELDS.forEach((id) => $(id).addEventListener("input", updateDirty));
-    $("bhReload").addEventListener("click", () => fetchBhulekh());
-
-    // r = first 4kgeo revenue row, or null: then the button still shows and the fields are typed by hand.
-    function prepareBhulekh(r) {
-      $("bhResult").innerHTML = "";
-      $("bhStatus").textContent = "";
-      $("trBar").hidden = true;
-      const set = (id, v) => { $(id).value = v == null ? "" : String(v); };
-      r = r || {};
-      set("bhDistrict", r.district_code);
-      set("bhTahasil", r.tehsil_code);
-      set("bhVillage", r.revenue_village_code || r.vill_code);
-      set("bhRi", r.revenue_circle_code);
-      set("bhKhatiyan", r.khatano);
-      set("bhPlot", r.plotno_new || r.plotno || r.revenue_plot);
-      $("bhHint").textContent = r.district_code
-        ? `From map: ${r.district_name || "?"} / ${r.tehsil_name || "?"} / ${r.revenue_village_name || "?"}` +
-          (r.revenue_circle_name ? ` / RI ${r.revenue_circle_name}` : " / RI circle is filled by Bhulekh from the village")
-        : "The map gave no plot here: type District, Tahasil, Village and a Plot or Khatiyan, then click Bhulekh Data.";
-      $("bhulekhPanel").hidden = false;  // show the filled fields now, so they can be checked or edited
-      $("bhulekhBtn").hidden = false;
-      lastSent = null;
-      updateDirty();
-    }
-
-    function rorTable(plots) {
-      if (!plots.length) return "";
-      const known = ["Chaka no.", "Plot no. & kisam (in chaka)", "Plot no. (not in chaka)", "Kisam (not in chaka)",
-        "Kisam details", "Boundary N", "Boundary E", "Boundary S", "Boundary W",
-        "Acre", "Decimil", "Area (acre)", "Hectare", "Remarks"];
-      const extra = [...new Set(plots.flatMap((p) => Object.keys(p)))].filter((k) => !known.includes(k));
-      const cols = [...known, ...extra].filter((c) => plots.some((p) => p[c] !== undefined && p[c] !== ""));
-      const head = cols.map((c) => `<th class="px-2 py-1 text-left font-medium text-slate-600 whitespace-nowrap">${esc(c)}</th>`).join("");
-      const body = plots.map((p) => `<tr class="border-t border-slate-100">` +
-        cols.map((c) => `<td class="px-2 py-1 align-top odia">${esc(tr(p[c]))}</td>`).join("") + `</tr>`).join("");
-      return `<div class="rounded-lg border border-slate-200 p-3 sm:p-4 overflow-x-auto">` +
-        `<h3 class="font-semibold text-slate-700 mb-2">RoR (back): plots</h3>` +
-        `<table class="text-sm min-w-full"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-    }
-
-    // Fallback when the RoR labels could not be read: the RoR tables as plain rows.
-    function rawTables(t) {
-      if (!t || typeof t !== "object") return "";
-      const names = { gvfront: "RoR (front), unparsed", gvRorBack: "RoR (back), unparsed", page: "RoR page text" };
-      return Object.entries(t).map(([k, rows]) => `<div class="rounded-lg border border-slate-200 p-3 sm:p-4 overflow-x-auto">` +
-        `<h3 class="font-semibold text-slate-700 mb-2">${esc(names[k] || k)}</h3><table class="text-sm min-w-full">` +
-        (rows || []).map((cells) => `<tr class="border-t border-slate-100">` +
-          (cells || []).map((c) => `<td class="px-2 py-1 align-top odia">${esc(tr(c))}</td>`).join("") + `</tr>`).join("") +
-        `</table></div>`).join("");
-    }
-
-    // When a code didn't match, offer Bhulekh's valid choices; picking one fills the field and retries.
-    const CHOICE_FIELD = { district: "bhDistrict", tahasil: "bhTahasil", village: "bhVillage" };
-    function choicesBox(d) {
-      if (!Array.isArray(d.choices) || !d.choices.length) return "";
-      const field = CHOICE_FIELD[d.step] || (d.query && d.query.plot ? "bhPlot" : "bhKhatiyan");
-      const label = { bhDistrict: "district", bhTahasil: "tahasil", bhVillage: "village", bhPlot: "plot", bhKhatiyan: "khatiyan" }[field];
-      const opts = d.choices.map((c) => `<option value="${esc(c.value)}">${esc(c.value)} · ${esc(c.name)}</option>`).join("");
-      return `<div class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm space-y-2">` +
-        `<label class="block text-slate-700">Pick the ${label} on Bhulekh (${d.choices.length} options)` +
-        `<select id="bhChoice" data-field="${field}" class="bh-in odia" size="1"><option value="">—</option>${opts}</select></label>` +
-        `<button id="bhChoiceGo" class="px-3 py-1.5 rounded bg-sky-600 text-white hover:bg-sky-700">Use it and retry</button></div>`;
-    }
-
-    function renderBhulekh(d, failed = false) {
-      d = d || {};
-      const q = d.query || {};
-      const nm = (o) => o && (o.name ? `${tr(o.name)} (${o.value})` : o.value);
-      const blocks = [];
-      if (failed) {
-        blocks.push(`<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">` +
-          `<b>Bhulekh lookup stopped${d.step ? ` at “${esc(d.step)}”` : ""}:</b> ${esc(d.error || "unknown error")}` +
-          `<div class="text-xs text-red-600 mt-1">Showing everything that was resolved before that.</div></div>`);
-      }
-      (d.notes || []).forEach((n) => blocks.push(`<p class="text-sm text-amber-700">${esc(n)}</p>`));
-      if (q.khatiyan_requested && q.khatiyan_on_bhulekh && q.khatiyan_requested !== q.khatiyan_on_bhulekh) {
-        blocks.push(`<p class="text-sm text-amber-700">The map's khata no. (${esc(q.khatiyan_requested)}) differs from Bhulekh's current khatiyan ` +
-          `(${esc(q.khatiyan_on_bhulekh)}); see the mutation remarks on the RoR front.</p>`);
-      }
-      blocks.push(safe("choices", () => choicesBox(d)));
-      const cards = [];
-      cards.push(safe("location", () => {
-        const rows = [["District", nm(q.district)], ["Tahasil", nm(q.tahasil)], ["Village", nm(q.village)],
-          ["RI circle", nm(q.ri_circle)], ["Searched by", q.searched_by], ["Plot", q.plot],
-          ["Khatiyan (map)", q.khatiyan_requested], ["Khatiyan (Bhulekh)", q.khatiyan_on_bhulekh], ["Generated", d.generated]]
-          .filter(([, v]) => v !== undefined && v !== null && v !== "");
-        return rows.length ? card("Location on Bhulekh", rows) : "";
-      }));
-      cards.push(safe("RoR front", () => {
-        const rows = Object.entries(d.front || {}).map(([k, v]) => [k, tr(v)]);
-        return rows.length ? card("RoR (front): khatiyan", rows).replace(/<dd class="/g, '<dd class="odia ') : "";
-      }));
-      blocks.push(`<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cards.join("")}</div>`);
-      blocks.push(safe("RoR plots", () => rorTable(Array.isArray(d.plots) ? d.plots : [])));
-      blocks.push(safe("raw RoR tables", () => rawTables(d.raw_tables)));
-      if (d.source) blocks.push(`<p class="text-xs text-slate-400">Source: ${esc(d.source)}</p>`);
-      $("bhResult").innerHTML = blocks.join("");
-      if (showEnglish) $("bhResult").querySelectorAll(".odia").forEach((el) => el.classList.remove("odia"));
-
-      const go = $("bhChoiceGo");
-      if (go) go.addEventListener("click", () => {
-        const sel = $("bhChoice");
-        if (!sel.value) return;
-        $(sel.dataset.field).value = sel.value;
-        if (sel.dataset.field === "bhPlot") $("bhKhatiyan").value = "";
-        fetchBhulekh();
-      });
-    }
-
-    const hasRor = (d) => d && ((d.front && Object.keys(d.front).length) || (d.plots && d.plots.length) || d.raw_tables);
-
-    async function fetchBhulekh() {
-      const params = new URLSearchParams({
-        district: $("bhDistrict").value.trim(), tahasil: $("bhTahasil").value.trim(),
-        village: $("bhVillage").value.trim(), ri: $("bhRi").value.trim(),
-        khatiyan: $("bhKhatiyan").value.trim(), plot: $("bhPlot").value.trim(),
-      });
-      $("bhulekhPanel").hidden = false;
-      $("bhResult").innerHTML = "";
-      $("trBar").hidden = true;
-      $("bhStatus").className = "text-sm text-slate-600";
-      $("bhStatus").textContent = "Querying Bhulekh (district → tahasil → village → RoR), this takes ~10–30 s...";
-      $("bhulekhBtn").disabled = true;
-      lastSent = bhSnapshot();
-      updateDirty();
-      try {
-        const { data } = await getJSON(`${BHULEKH_API}?${params}`, {}, 180000);
-        $("output").textContent += "\n\n--- Bhulekh ---\n" + JSON.stringify(data, null, 2);
-        lastRor = data; translations = null; showEnglish = false;
-        renderBhulekh(data, !data.ok);
-        if (hasRor(data)) resetTranslateBar();
-        $("bhStatus").className = "text-sm " + (data.ok ? "text-green-700" : "text-red-600");
-        $("bhStatus").textContent = data.ok ? "RoR fetched from bhulekh.ori.nic.in." : "Bhulekh lookup incomplete; partial result below.";
-      } catch (err) {
-        $("bhStatus").className = "text-sm text-red-600";
-        $("bhStatus").textContent = err.kind === "network"
-          ? `Could not reach the Bhulekh proxy at ${BHULEKH_API}. Start it with: python bhulekh_proxy.py`
-          : err.kind === "auth" ? "OTP session expired. Enter the OTP, then click Reload RoR."
-          : `Bhulekh lookup failed: ${err.message}`;
-      } finally {
-        $("bhulekhBtn").disabled = false;
-        updateDirty();
-      }
-    }
-
-    $("bhulekhBtn").addEventListener("click", fetchBhulekh);
-
-    // ---- Odia -> English via the LLM API (OpenAI-compatible /v1/chat/completions), through the proxy ----
-    const TRANSLATE_API = BHULEKH_API.replace(/\/api\/bhulekh$/, "/api/translate");
-    let lastRor = null, translations = null, showEnglish = false;
-    const tr = (v) => (showEnglish && translations && typeof v === "string" && translations[v]) || v;
-
-    $("trUrl").value = sessionStorage.getItem("llmUrl") || $("trUrl").value;
-    $("trToken").value = sessionStorage.getItem("llmToken") || "";
-
-    function trMsg(msg, kind = "info") {
-      const colors = { info: "text-slate-600", ok: "text-green-700", error: "text-red-600" };
-      $("trStatus").className = "text-sm " + colors[kind];
-      $("trStatus").textContent = msg;
-    }
-
-    function resetTranslateBar() {
-      $("trBar").hidden = false;
-      $("trToggle").hidden = true;
-      $("trBtn").hidden = false;
-      $("trCreds").hidden = !!$("trToken").value;
-      trMsg("Values are in Odia.");
-    }
-
-    async function translateRor() {
-      const token = $("trToken").value.trim();
-      const url = $("trUrl").value.trim();
-      if (!token || !/^https?:\/\//.test(url)) {
-        $("trCreds").hidden = false;
-        (token ? $("trUrl") : $("trToken")).focus();
-        trMsg(token ? "Enter a valid LLM API URL (http:// or https://)." : "Enter the API token key for the LLM API, then click Translate again.", "error");
-        return;
-      }
-      if (!lastRor) { trMsg("Fetch an RoR first.", "error"); return; }
-      sessionStorage.setItem("llmToken", token);
-      sessionStorage.setItem("llmUrl", url);
-      $("trBtn").disabled = true;
-      trMsg("Translating with the LLM (can take 20–60 s)...");
-      try {
-        const { data } = await getJSON(TRANSLATE_API, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token, llm_url: url, ror: lastRor }),
-        }, 600000);
-        if (!data.ok) {
-          const err = new Error(data.error || "unknown error");
-          err.step = data.step;
-          throw err;
-        }
-        // Partial success still counts: whatever came back is shown, the rest stays in Odia.
-        translations = data.translations || {};
-        showEnglish = true;
-        renderBhulekh(lastRor, !lastRor.ok);
-        $("trBtn").hidden = true;
-        $("trToggle").hidden = false;
-        $("trToggle").textContent = "Show Odia";
-        $("trCreds").hidden = true;
-        const left = (data.untranslated || []).length, errs = data.errors || [];
-        if (left || errs.length) {
-          $("trBtn").hidden = false;
-          $("trBtn").textContent = "Retry translation";
-          trMsg(`Translated ${Object.keys(translations).length} values; ${left} left in Odia.` +
-            (errs.length ? ` ${errs.join(" · ")}` : ""), "error");
-        } else {
-          trMsg(`Translated ${Object.keys(translations).length} values (machine translation).`, "ok");
-        }
-      } catch (err) {
-        if (err.step === "token" || /token|401|403/i.test(err.message)) $("trCreds").hidden = false;
-        trMsg(err.kind === "network" ? `Could not reach the proxy at ${TRANSLATE_API}.`
-          : err.kind === "auth" ? "OTP session expired. Enter the OTP, then click Translate again."
-          : `Translation failed: ${err.message}. The Odia record above is unaffected.`, "error");
-      } finally {
-        $("trBtn").disabled = false;
-      }
-    }
-
-    $("trBtn").addEventListener("click", translateRor);
-    $("trToggle").addEventListener("click", () => {
-      showEnglish = !showEnglish;
-      renderBhulekh(lastRor, lastRor && !lastRor.ok);
-      $("trToggle").textContent = showEnglish ? "Show Odia" : "Show English";
-    });
-    $("trForget").addEventListener("click", () => {
-      sessionStorage.removeItem("llmToken");
-      $("trToken").value = "";
-      $("trCreds").hidden = false;
-      trMsg("Token removed from this tab.");
-    });
-
-    // Ask odisha4kgeo for the revenue plot at a point. FormData goes as multipart/form-data;
-    // 'cordinates' is spelled as the endpoint requires.
-    async function askPlot(lng, lat) {
-      const form = new FormData();
-      form.append("cordinates[0]", String(lng));
-      form.append("cordinates[1]", String(lat));
-      const response = await fetch(URL_ENDPOINT, { method: "POST", body: form });
-      const text = await response.text();
-      let data = null;
-      try { data = JSON.parse(text); } catch { /* non-JSON, e.g. an HTML error page */ }
-      return { response, text, data };
-    }
-    const hasPlot = (d) => !!(d && d.post && Array.isArray(d.post.revenue) && d.post.revenue.length);
-
-    // A point between plots, on a road edge or in water gets {"status":"0","error_code":"Please check the
-    // coordinates"}. Then look around it in widening rings (8 directions) and use the nearest plot found.
-    const NEAR_RINGS_M = [10, 25, 50, 100, 200, 400];
-    const DIRS = [["north", 0, 1], ["north-east", 0.7071, 0.7071], ["east", 1, 0], ["south-east", 0.7071, -0.7071],
-      ["south", 0, -1], ["south-west", -0.7071, -0.7071], ["west", -1, 0], ["north-west", -0.7071, 0.7071]];
-    async function nearestPlot(lng, lat) {
-      const mPerDegLat = 111320, mPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
-      for (const m of NEAR_RINGS_M) {
-        setStatus(`No plot exactly at this point; looking for the nearest plot (within ${m} m)...`);
-        const tries = await Promise.all(DIRS.map(async ([dir, dx, dy]) => {
-          const p = [+(lng + (dx * m) / mPerDegLng).toFixed(6), +(lat + (dy * m) / mPerDegLat).toFixed(6)];
-          try { const r = await askPlot(p[0], p[1]); return hasPlot(r.data) ? { ...r, dir, m, at: p } : null; } catch { return null; }
-        }));
-        const hit = tries.find(Boolean);
-        if (hit) return hit;
-      }
-      return null;
-    }
-
-    // Outline the plot that was used on the map (if the map has been opened).
-    let plotLayer = null;
-    function showPlotOnMap(geomStr) {
-      try {
-        if (!window.L || typeof pickMap === "undefined" || !pickMap) return;
-        if (plotLayer) { plotLayer.remove(); plotLayer = null; }
-        if (!geomStr) return;
-        plotLayer = L.geoJSON(JSON.parse(geomStr), { style: { color: "#ea580c", weight: 2, fillOpacity: 0.12 } }).addTo(pickMap);
-      } catch { /* the outline is a nicety; never break the lookup for it */ }
-    }
-
-    async function postCoordinates(lng, lat) {
-      lng = Number(lng); lat = Number(lat);
-      setBusy(true);
-      setStatus(`Requesting data for (${lng}, ${lat})...`);
-      let first;
-      try {
-        first = await askPlot(lng, lat);
-      } catch (err) {
-        setStatus(`Request failed: ${err.message}. The map service may be down or blocking browser requests. ` +
-          `You can still type the land details below and use Bhulekh Data.`, "error");
-        $("result").innerHTML = "";
-        prepareBhulekh(null);
-        setBusy(false);
-        return;
-      }
-      let used = first, note = "";
-      if (!hasPlot(first.data) && first.response.ok) {
-        const near = await nearestPlot(lng, lat);
-        if (near) {
-          used = near;
-          const why = (first.data && first.data.error_code) ? ` (the map service said: “${first.data.error_code}”)` : "";
-          note = `No plot exactly at this point${why}. Showing the nearest plot, about ${near.m} m ${near.dir} ` +
-            `(${near.at[1]}, ${near.at[0]}); check the outline on the map.`;
-        }
-      }
-      $("output").textContent = used.data ? JSON.stringify(used.data, null, 2) : used.text;
-      if (used !== first) $("output").textContent += `\n\n--- at the clicked point (${lng}, ${lat}) ---\n${first.text}`;
-      try {
-        renderResult(used.data);
-      } catch (err) {  // should not happen (each card is guarded), but never lose the raw response
-        console.error(err);
-        $("result").innerHTML = `<p class="text-sm text-red-600 md:col-span-2">Could not display the result: ${esc(err.message)}. See Raw response.</p>`;
-        prepareBhulekh(null);
-      }
-      const rev = hasPlot(used.data) ? used.data.post.revenue[0] : null;
-      showPlotOnMap(rev && rev.geom);
-      if (note) {
-        setStatus(note, "info");
-      } else if (!rev) {
-        const said = first.data && first.data.error_code ? `The map service said: “${first.data.error_code}”. ` : "";
-        setStatus(`${said}No revenue plot within ${NEAR_RINGS_M[NEAR_RINGS_M.length - 1]} m of (${lat}, ${lng}). ` +
-          `Plots exist only on land inside Odisha: this point may be in the sea, a large river or reservoir, ` +
-          `or outside the state. Click a point on land, use “Find a location by name”, or type the land details below.`, "error");
-      } else {
-        setStatus(`Status Code: ${used.response.status}` + (used.response.ok ? "" : ` ${used.response.statusText}`), used.response.ok ? "ok" : "error");
-      }
-      setBusy(false);
-    }
-
-    // ---- Find a location by name: fills Longitude / Latitude ----
-    const GEO_API = "https://odisha4kgeo.in/index.php/mapview/";
-    // odisha4kgeo's own district ids (not census codes), as listed on its BoundaryView page.
-    const PK_DISTRICTS = [["161", "Anugul"], ["218", "Baleswar"], ["171", "Baragarh"], ["178", "Bhadrak"], ["162", "Bolangir"],
-      ["177", "Boudh"], ["306", "Cuttack"], ["150", "Deogarh"], ["107", "Dhenkanal"], ["133", "Gajapati"], ["104", "Ganjam"],
-      ["202", "Jagatsingpur"], ["73", "Jajpur"], ["51", "Jharsuguda"], ["52", "Kalahandi"], ["278", "Kandhamal"],
-      ["200", "Kendrapada"], ["224", "Keonjhar"], ["234", "Khurda"], ["120", "Koraput"], ["116", "Malkanagiri"],
-      ["282", "Mayurbhanj"], ["300", "Nawarangpur"], ["111", "Nayagarh"], ["130", "Nuapada"], ["60", "Puri"],
-      ["22", "Rayagada"], ["47", "Sambalpur"], ["238", "Sonepur"], ["72", "Sundargarh"]];
-
-    function pkMsg(msg, kind = "info") {
-      const colors = { info: "text-slate-600", ok: "text-green-700", error: "text-red-600" };
-      $("pkStatus").className = "text-sm " + colors[kind];
-      $("pkStatus").textContent = msg;
-    }
-
-    function fillSelect(id, placeholder, items) {  // items: [[value, label], ...]
-      const sel = $(id);
-      sel.innerHTML = `<option value="">${esc(placeholder)}</option>` +
-        items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
-      sel.disabled = !items.length;
-    }
-    function resetBelow(level) {
-      const chain = [["pkBlock", "Block"], ["pkGp", "Gram Panchayat"], ["pkVillage", "Village"]];
-      chain.slice(level).forEach(([id, ph]) => fillSelect(id, ph, []));
-    }
-
-    async function geoPost(endpoint, fields) {
-      const { data } = await getJSON(GEO_API + endpoint, { method: "POST", body: new URLSearchParams(fields) }, 60000);
-      return data;
-    }
-    const sortByName = (rows, k, n) => (Array.isArray(rows) ? rows : [])
-      .map((r) => [r[k], r[n]]).filter(([v, t]) => v && t).sort((a, b) => a[1].localeCompare(b[1]));
-
-    fillSelect("pkDistrict", "Select district", PK_DISTRICTS);
-    resetBelow(0);
-
-    $("pkDistrict").addEventListener("change", async () => {
-      resetBelow(0);
-      if (!$("pkDistrict").value) return;
-      pkMsg("Loading blocks...");
-      try {
-        fillSelect("pkBlock", "Select block", sortByName(await geoPost("getBlocks", { district: $("pkDistrict").value }), "block_code", "block_name"));
-        pkMsg("");
-      } catch (err) { pkMsg(`Could not load blocks: ${err.message}`, "error"); }
-    });
-
-    $("pkBlock").addEventListener("change", async () => {
-      resetBelow(1);
-      if (!$("pkBlock").value) return;
-      pkMsg("Loading gram panchayats...");
-      try {
-        const district = $("pkDistrict").selectedOptions[0].textContent;  // this endpoint wants the name
-        fillSelect("pkGp", "Select gram panchayat", sortByName(
-          await geoPost("getRevenueGP", { blocks: $("pkBlock").value, district }), "grampanchayat_code", "grampanchayat_name"));
-        pkMsg("");
-      } catch (err) { pkMsg(`Could not load gram panchayats: ${err.message}`, "error"); }
-    });
-
-    $("pkGp").addEventListener("change", async () => {
-      resetBelow(2);
-      if (!$("pkGp").value) return;
-      pkMsg("Loading villages...");
-      try {
-        fillSelect("pkVillage", "Select village", sortByName(
-          await geoPost("getVillage", { lulcgp: $("pkGp").value, blocks: $("pkBlock").value }), "revenue_village_code", "revenue_village_name"));
-        pkMsg("");
-      } catch (err) { pkMsg(`Could not load villages: ${err.message}`, "error"); }
-    });
-
-    // Web Mercator (EPSG:3857) metres -> [lng, lat] degrees
-    const R_EARTH = 6378137;
-    const toLngLat = ([x, y]) => [x / R_EARTH * 180 / Math.PI, (2 * Math.atan(Math.exp(y / R_EARTH)) - Math.PI / 2) * 180 / Math.PI];
-
-    function insidePolygon([x, y], ring) {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i], [xj, yj] = ring[j];
-        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    }
-
-    // A point guaranteed to be inside the village: its centroid if that is inside,
-    // else the middle of the widest stretch of a horizontal line through the centroid.
-    function pointInside(geom) {
-      const polys = geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
-      const area = (r) => Math.abs(r.reduce((s, [x1, y1], i) => { const [x2, y2] = r[(i + 1) % r.length]; return s + x1 * y2 - x2 * y1; }, 0)) / 2;
-      const ring = polys.map((p) => p[0].map((c) => [c[0], c[1]])).sort((a, b) => area(b) - area(a))[0];
-      let a = 0, cx = 0, cy = 0;
-      ring.forEach(([x1, y1], i) => {
-        const [x2, y2] = ring[(i + 1) % ring.length], c = x1 * y2 - x2 * y1;
-        a += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c;
-      });
-      const c = [cx / (3 * a), cy / (3 * a)];
-      if (insidePolygon(c, ring)) return c;
-      const xs = [];
-      ring.forEach(([x1, y1], i) => {
-        const [x2, y2] = ring[(i + 1) % ring.length];
-        if ((y1 > c[1]) !== (y2 > c[1])) xs.push(x1 + ((c[1] - y1) * (x2 - x1)) / (y2 - y1));
-      });
-      xs.sort((p, q) => p - q);
-      let best = null;
-      for (let i = 0; i + 1 < xs.length; i += 2) if (!best || xs[i + 1] - xs[i] > best[1] - best[0]) best = [xs[i], xs[i + 1]];
-      return best ? [(best[0] + best[1]) / 2, c[1]] : ring[0];
-    }
-
-    function setCoords(lng, lat, from) {
-      $("lng").value = Number(lng).toFixed(6);
-      $("lat").value = Number(lat).toFixed(6);
-      if (typeof placePin === "function") placePin([Number(lat), Number(lng)], from !== "the map");
-      pkMsg(`Coordinates filled from ${from}. Click “Fetch with entered coordinates”.`, "ok");
-      $("fetchBtn").focus();
-    }
-
-    $("pkVillage").addEventListener("change", async () => {
-      if (!$("pkVillage").value) return;
-      const name = $("pkVillage").selectedOptions[0].textContent;
-      pkMsg(`Locating ${name}...`);
-      try {
-        const data = await geoPost("getVillageExtent", { lulcvillage: $("pkVillage").value, lulcgp: $("pkGp").value });
-        let lngLat = null;
-        try { lngLat = toLngLat(pointInside(JSON.parse(data.geojson))); } catch { /* fall back to the extent */ }
-        if (!lngLat && data.extent) {
-          const [x1, y1, x2, y2] = String(data.extent).split(",").map(Number);
-          lngLat = toLngLat([(x1 + x2) / 2, (y1 + y2) / 2]);
-        }
-        if (!lngLat || lngLat.some((v) => !isFinite(v))) throw new Error("no usable boundary for this village");
-        setCoords(lngLat[0], lngLat[1], `village ${name}`);
-      } catch (err) { pkMsg(`Could not locate ${name}: ${err.message}`, "error"); }
-    });
-
-    // Free-text place search: Photon (OpenStreetMap) within Odisha's bounding box; Odisha results first.
-    // Used by "Find a location by name" and by the search box on the map.
-    async function searchPlaces(q) {
-      const url = "https://photon.komoot.io/api/?" + new URLSearchParams({ q, limit: "8", lang: "en", bbox: "81.3,17.7,87.6,22.6" });
-      const { data } = await getJSON(url, {}, 20000);
-      const all = ((data && data.features) || []).filter((f) => f.geometry && Array.isArray(f.geometry.coordinates));
-      // The bounding box overlaps neighbouring states; keep Odisha results when there are any.
-      const inOdisha = all.filter((f) => /odisha|orissa/i.test((f.properties && f.properties.state) || ""));
-      return inOdisha.length ? inOdisha : all;
-    }
-
-    // Free-text search: Photon (OpenStreetMap), limited to Odisha's bounding box.
-    $("placeForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const q = $("placeQuery").value.trim();
-      const list = $("placeResults");
-      if (q.length < 3) { pkMsg("Type at least 3 letters.", "error"); return; }
-      $("placeBtn").disabled = true;
-      pkMsg(`Searching for “${q}”...`);
-      try {
-        const hits = await searchPlaces(q);
-        if (!hits.length) {
-          list.hidden = true;
-          pkMsg(`No match for “${q}” in Odisha. For a village, use the revenue village picker above.`, "error");
-          return;
-        }
-        list.innerHTML = hits.map((f, i) => {
-          const p = f.properties || {};
-          const where = [p.city || p.town || p.village, p.county || p.district, p.state].filter(Boolean).join(", ");
-          return `<li><button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-slate-50">` +
-            `<span class="font-medium text-slate-800">${esc(p.name || "(unnamed)")}</span> ` +
-            `<span class="text-slate-500">${esc(where)}${p.osm_value ? ` · ${esc(p.osm_value)}` : ""}</span></button></li>`;
-        }).join("");
-        list.hidden = false;
-        list.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-          const f = hits[Number(b.dataset.i)];
-          const [lng, lat] = f.geometry.coordinates;
-          setCoords(lng, lat, (f.properties && f.properties.name) || q);
-          list.hidden = true;
-        }));
-        pkMsg(`${hits.length} match(es). Pick one.`);
-      } catch (err) {
-        pkMsg(`Place search failed: ${err.message}. You can still use the village picker or type coordinates.`, "error");
-      } finally {
-        $("placeBtn").disabled = false;
-      }
-    });
-
-    // ---- Pick a location on an OpenStreetMap map (Leaflet, loaded the first time the section opens) ----
-    let pickMap = null, pickPin = null, leafletLoading = null;
-    // Default view: Bhubaneswar; panning is kept to Odisha (with a small margin).
-    const MAP_HOME = { center: [20.2961, 85.8245], zoom: 12 };
-    const ODISHA_BOUNDS = [[17.5, 81.2], [22.8, 87.7]];
-
-    function loadLeaflet() {
-      if (window.L) return Promise.resolve();
-      if (leafletLoading) return leafletLoading;
-      leafletLoading = new Promise((resolve, reject) => {
-        const css = document.createElement("link");
-        css.rel = "stylesheet";
-        css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        css.integrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
-        css.crossOrigin = "";
-        document.head.appendChild(css);
-        const js = document.createElement("script");
-        js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-        js.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
-        js.crossOrigin = "";
-        js.onload = () => resolve();
-        js.onerror = () => { leafletLoading = null; reject(new Error("could not load the map library")); };
-        document.head.appendChild(js);
-      });
-      return leafletLoading;
-    }
-
-    function currentLatLng() {
-      const lat = parseFloat($("lat").value), lng = parseFloat($("lng").value);
-      return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
-    }
-
-    function placePin(latlng, zoomIn) {
-      if (!pickMap || !latlng) return;
-      if (!pickPin) {
-        pickPin = L.marker(latlng, { draggable: true }).addTo(pickMap);
-        pickPin.on("dragend", () => {
-          const p = pickPin.getLatLng();
-          setCoords(p.lng, p.lat, "the map");
-        });
-      } else {
-        pickPin.setLatLng(latlng);
-      }
-      if (zoomIn) pickMap.setView(latlng, Math.max(pickMap.getZoom(), 16));
-      else if (!pickMap.getBounds().contains(latlng)) pickMap.panTo(latlng);
-    }
-
-    async function openPickMap() {
-      if (pickMap) { pickMap.invalidateSize(); placePin(currentLatLng(), false); return; }
-      $("mapMsg").textContent = "Loading map...";
-      try {
-        await loadLeaflet();
-        const here = currentLatLng();
-        pickMap = L.map("pickMap", { maxBounds: ODISHA_BOUNDS, maxBoundsViscosity: 0.8, minZoom: 7 })
-          .setView(here || MAP_HOME.center, here ? 16 : MAP_HOME.zoom);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).on("tileerror", () => { $("mapMsg").textContent = "Some map tiles failed to load; check the internet connection."; })
-          .addTo(pickMap);
-        pickMap.on("click", (e) => {
-          placePin(e.latlng, false);
-          setCoords(e.latlng.lng, e.latlng.lat, "the map");
-        });
-        placePin(here, false);
-        $("mapMsg").textContent = "";
-        setTimeout(() => pickMap.invalidateSize(), 0);  // the container was hidden until now
-      } catch (err) {
-        $("mapMsg").textContent = `Map unavailable: ${err.message}. You can still type coordinates or use the name search.`;
-      }
-    }
-
-    $("mapBox").addEventListener("toggle", () => { if ($("mapBox").open) openPickMap(); });
-    // Search on the map: moves the map to the place found and rings it in red. The coordinates
-    // change only when you click the map (or drag the pin), so you can pick the exact spot.
-    let mapSearchMark = null;
-    function showOnMap(f, q) {
-      const p = f.properties || {};
-      const [lng, lat] = f.geometry.coordinates;
-      const name = p.name || q;
-      const ext = p.extent;  // Photon: [west, north, east, south]
-      if (Array.isArray(ext) && ext.length === 4 && ext.every(isFinite)) {
-        pickMap.fitBounds([[ext[3], ext[0]], [ext[1], ext[2]]], { maxZoom: 17 });
-      } else {
-        const wide = /^(state|county|district|city|town)$/.test(p.osm_value || "");
-        pickMap.setView([lat, lng], wide ? 13 : 17);
-      }
-      if (mapSearchMark) mapSearchMark.remove();
-      mapSearchMark = L.circleMarker([lat, lng], { radius: 10, color: "#dc2626", weight: 2, fillOpacity: 0.1 })
-        .bindTooltip(name, { direction: "top" })
-        .addTo(pickMap);
-      $("mapMsg").textContent = `Showing “${name}”. Click the map at the exact spot to set the coordinates.`;
-    }
-
-    // Close the result list on a map click, Escape, or when the search text changes.
-    document.addEventListener("click", (e) => {
-      if (!$("mapSearchForm").contains(e.target) && !$("mapSearchResults").contains(e.target)) $("mapSearchResults").hidden = true;
-    });
-    $("mapSearchQuery").addEventListener("input", () => { $("mapSearchResults").hidden = true; });
-    $("mapSearchQuery").addEventListener("keydown", (e) => { if (e.key === "Escape") $("mapSearchResults").hidden = true; });
-
-    $("mapSearchForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const q = $("mapSearchQuery").value.trim();
-      const list = $("mapSearchResults");
-      list.hidden = true;
-      if (q.length < 3) { $("mapMsg").textContent = "Type at least 3 letters."; return; }
-      $("mapSearchBtn").disabled = true;
-      try {
-        if (!pickMap) await openPickMap();
-        if (!pickMap) return;  // openPickMap has already said why the map is unavailable
-        $("mapMsg").textContent = `Searching for “${q}”...`;
-        const hits = await searchPlaces(q);
-        if (!hits.length) {
-          $("mapMsg").textContent = `No match for “${q}” in Odisha. Try a nearby town or landmark, or the revenue village picker.`;
-          return;
-        }
-        showOnMap(hits[0], q);
-        if (hits.length > 1) {
-          list.innerHTML = hits.map((f, i) => {
-            const p = f.properties || {};
-            const where = [p.city || p.town || p.village, p.county || p.district, p.state].filter(Boolean).join(", ");
-            return `<li><button type="button" data-i="${i}" class="w-full text-left px-3 py-1.5 hover:bg-slate-50${i ? "" : " bg-blue-50"}">` +
-              `<span class="font-medium text-slate-800">${esc(p.name || "(unnamed)")}</span> ` +
-              `<span class="text-slate-500">${esc(where)}${p.osm_value ? ` · ${esc(p.osm_value)}` : ""}</span></button></li>`;
-          }).join("");
-          list.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-            list.querySelectorAll("button").forEach((x) => x.classList.remove("bg-blue-50"));
-            b.classList.add("bg-blue-50");
-            showOnMap(hits[Number(b.dataset.i)], q);
-            list.hidden = true;  // close the list once a place is picked
-          }));
-          list.hidden = false;
-        }
-      } catch (err) {
-        $("mapMsg").textContent = `Map search failed: ${err.message}. You can still pan and click the map.`;
-      } finally {
-        $("mapSearchBtn").disabled = false;
-      }
-    });
-    loadLeaflet().catch(() => { /* reported when the map section is opened */ });  // download now, open instantly later
-    // Keep the pin in step when coordinates are typed in by hand.
-    ["lat", "lng"].forEach((id) => $(id).addEventListener("change", () => placePin(currentLatLng(), true)));
-
-    // https page that reads GPS for this page when it is served over plain http (see locateViaHelper).
-    const LOCATE_HELPER_URL = "https://ranjanpandeysbp.github.io/locate.html";
-
-    // Browsers give GPS only to https:// pages (and localhost). On plain http:// the location is
-    // borrowed from a small https helper page (LOCATE_HELPER_URL, e.g. on GitHub Pages) opened in a
-    // pop-up: it reads the location and posts it back here. Only messages from that page are accepted.
-    function locateViaHelper() {
-      return new Promise((resolve, reject) => {
-        const helper = LOCATE_HELPER_URL;
-        if (!helper) {
-          reject(new Error("browsers allow location only on https:// pages; serve this page over https or set LOCATE_HELPER_URL"));
-          return;
-        }
-        let helperOrigin;
-        try { helperOrigin = new URL(helper).origin; } catch { reject(new Error(`bad LOCATE_HELPER_URL: ${helper}`)); return; }
-        const win = window.open(`${helper}#origin=${encodeURIComponent(location.origin)}`, "kylLocate", "popup,width=440,height=380");
-        if (!win) {
-          reject(new Error("the location pop-up was blocked; allow pop-ups for this site and click Detect again"));
-          return;
-        }
-        let done = false;
-        const finish = (fn, value) => {
-          if (done) return;
-          done = true;
-          window.removeEventListener("message", onMessage);
-          clearInterval(watch);
-          clearTimeout(timer);
-          fn(value);
-        };
-        const onMessage = (e) => {
-          if (e.origin !== helperOrigin || e.source !== win || !e.data || typeof e.data !== "object") return;
-          if (e.data.type === "kyl-location") {
-            const latitude = Number(e.data.lat), longitude = Number(e.data.lng);
-            if (isFinite(latitude) && isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
-              finish(resolve, { latitude, longitude });
-            } else {
-              finish(reject, new Error("the location window sent invalid coordinates"));
-            }
-          } else if (e.data.type === "kyl-location-status") {
-            // e.g. location is off: the pop-up shows how to turn it on and keeps trying; keep waiting
-            setStatus(`Location window: ${String(e.data.message || "").slice(0, 300)}`, "error");
-          } else if (e.data.type === "kyl-location-error") {
-            finish(reject, new Error(String(e.data.message || "location not available")));
-          }
-        };
-        window.addEventListener("message", onMessage);
-        const watch = setInterval(() => { if (win.closed) finish(reject, new Error("the location window was closed before it shared a location")); }, 700);
-        const timer = setTimeout(() => {
-          try { win.close(); } catch { /* already gone */ }
-          finish(reject, new Error("no answer from the location window"));
-        }, 300000);  // time to switch location on in Settings
-      });
-    }
-
-    // GPS directly on https/localhost; through the helper pop-up on plain http.
-    // Must be called straight from the click handler so the browser allows the pop-up.
-    function getDeviceLocation() {
-      if (window.isSecureContext && navigator.geolocation) {
-        return new Promise((resolve, reject) =>
-          navigator.geolocation.getCurrentPosition((pos) => resolve(pos.coords), reject, { enableHighAccuracy: true, timeout: 15000 }));
-      }
-      return locateViaHelper();
-    }
-
-    // Spinner on the Detect button while the device (or the location window) is finding the position.
-    function setDetecting(on) {
-      $("detectSpin").hidden = !on;
-      $("detectLabel").textContent = on ? "Detecting location…" : "Detect my location & fetch";
-      $("detectBtn").setAttribute("aria-busy", on ? "true" : "false");
-    }
-
-    // ---- Share the detected coordinates: WhatsApp and Copy ----
-    let sharedLoc = null;
-    function locMessage() {
-      const { lat, lng } = sharedLoc;
-      return `My location: ${lat}, ${lng}\nhttps://www.google.com/maps?q=${lat},${lng}`;
-    }
-    function showLocShare(latitude, longitude) {
-      sharedLoc = { lat: Number(latitude).toFixed(6), lng: Number(longitude).toFixed(6) };
-      $("locShareText").textContent = `${sharedLoc.lat}, ${sharedLoc.lng}`;
-      $("locShareMap").href = `https://www.google.com/maps?q=${sharedLoc.lat},${sharedLoc.lng}`;
-      $("locShareCopy").textContent = "Copy";
-      $("locShare").hidden = false;
-    }
-    function copyText(text) {
-      // navigator.clipboard needs https; on plain http fall back to a hidden textarea + execCommand.
-      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-      return new Promise((resolve, reject) => {
-        const ta = document.createElement("textarea");
-        ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
-        let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* handled below */ }
-        ta.remove(); ok ? resolve() : reject(new Error("copy not allowed"));
-      });
-    }
-    $("locShareWa").addEventListener("click", () => {
-      if (sharedLoc) window.open(`https://wa.me/?text=${encodeURIComponent(locMessage())}`, "_blank", "noopener");
-    });
-    $("locShareCopy").addEventListener("click", () => {
-      if (!sharedLoc) return;
-      const btn = $("locShareCopy");
-      copyText(locMessage()).then(
-        () => { btn.textContent = "Copied ✓"; setTimeout(() => { btn.textContent = "Copy"; }, 2000); },
-        () => { btn.textContent = "Copy failed"; window.prompt("Copy the location:", locMessage()); }
-      );
-    });
-
-    $("detectBtn").addEventListener("click", () => {
-      setBusy(true);
-      setDetecting(true);
-      $("locShare").hidden = true;
-      setStatus(window.isSecureContext ? "Detecting location..." : "Getting your location through the secure location window...");
-      getDeviceLocation().then(
-        ({ latitude, longitude }) => {
-          setDetecting(false);
-          showLocShare(latitude, longitude);
-          $("lng").value = longitude;
-          $("lat").value = latitude;
-          placePin([latitude, longitude], true);
-          postCoordinates(longitude, latitude);
-        },
-        (err) => {
-          setDetecting(false);
-          setBusy(false);
-          setStatus(`Location error: ${err.message}. Enter coordinates, or type the land details below and use Bhulekh Data.`, "error");
-          prepareBhulekh(null);
-        }
-      );
-    });
-
-    $("fetchBtn").addEventListener("click", () => {
-      const lng = $("lng").value.trim();
-      const lat = $("lat").value.trim();
-      if (!lng || !lat) {
-        setStatus("Enter both longitude and latitude.", "error");
-        return;
-      }
-      postCoordinates(lng, lat);
-    });
-  
-    // ---- Save & share: Download (HTML document), Print / Save as PDF, Share on WhatsApp ----
-    // Used for the main results (plot details + Record of Rights, in the language shown) and for the
-    // sale deed reader. Everything is built in the browser; nothing is uploaded for this.
-    // Needs from app.js: $, esc.
-
-    const EXPORT_CSS = `
-    body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Oriya","Noto Sans",sans-serif;color:#0f172a;max-width:820px;margin:0 auto;padding:16px}
-    h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:20px 0 6px;border-bottom:2px solid #e2e8f0;padding-bottom:3px}
-    h3{font-size:15px;margin:10px 0 6px}p{margin:6px 0}.muted{color:#64748b;font-size:12px}
-    .rounded-lg,.rounded{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin:10px 0;break-inside:avoid}
-    dl{margin:0}dl>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #f1f5f9;padding:3px 0}
-    dt{color:#64748b}dd{margin:0;font-weight:600;text-align:right}dd .block{display:block;font-weight:400;color:#64748b;font-size:12px}
-    table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f1f5f9}
-    .whitespace-pre-wrap{white-space:pre-wrap}svg{max-width:220px;height:auto}
-    .text-red-700,.text-red-600{color:#b91c1c}.text-amber-800,.text-amber-700{color:#92400e}
-    @media print{body{padding:0}a{color:inherit;text-decoration:none}}`;
-
-    // A copy of a part of the page, ready to stand alone: no buttons or inputs, closed sections opened.
-    function cleanClone(el) {
-      const c = el.cloneNode(true);
-      c.querySelectorAll("button, input, select, textarea, script, [hidden], [data-noexport]").forEach((n) => n.remove());
-      c.querySelectorAll("details").forEach((d) => {
-        const s = document.createElement("section");
-        const sum = d.querySelector(":scope > summary");
-        if (sum) { const h = document.createElement("h3"); h.textContent = sum.textContent.trim(); s.appendChild(h); sum.remove(); }
-        while (d.firstChild) s.appendChild(d.firstChild);
-        d.replaceWith(s);
-      });
-      c.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-      return c;
-    }
-
-    function exportDocument(title, bodyHtml, autoPrint = false) {
-      const stamp = new Date().toLocaleString("en-IN");
-      return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
-        `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>` +
-        `<style>${EXPORT_CSS}</style></head><body><header><h1>${esc(title)}</h1>` +
-        `<p class="muted">Made ${esc(stamp)} with Know Your Land (Odisha). English text is machine translation: ` +
-        `check it against the original document before relying on it.</p></header>${bodyHtml}` +
-        (autoPrint ? `<script>addEventListener("load", () => setTimeout(() => print(), 300));<\/script>` : "") +
-        `</body></html>`;
-    }
-
-    // Plain text of an exported part, for WhatsApp: *headings*, "label: value" rows, table rows with |.
-    function htmlToText(root) {
-      const out = [];
-      const walk = (el) => {
-        for (const n of el.children) {
-          const tag = n.tagName.toLowerCase();
-          const text = () => n.textContent.replace(/[ \t]+/g, " ").trim();
-          if (/^h[1-4]$/.test(tag)) out.push("", `*${text()}*`);
-          else if (tag === "dl") {
-            n.querySelectorAll(":scope > div").forEach((r) => {
-              const k = r.querySelector("dt"), v = r.querySelector("dd");
-              if (k && v) out.push(`${k.textContent.trim()}: ${v.textContent.replace(/\s+/g, " ").trim()}`);
-            });
-          } else if (tag === "table") {
-            n.querySelectorAll("tr").forEach((tr) => out.push([...tr.children].map((c) => c.textContent.trim()).join(" | ")));
-          } else if (tag === "svg" || tag === "style") continue;
-          else if (!n.children.length || /^(p|li|pre)$/.test(tag)) { const t = n.innerText !== undefined && n.isConnected ? n.innerText.trim() : text(); if (t) out.push(t); }
-          else walk(n);
-        }
-      };
-      walk(root);
-      return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    }
-
-    const fileSlug = (s) => String(s || "document").replace(/[^\w\-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "document";
-
-    function downloadBlob(name, content, type) {
-      const url = URL.createObjectURL(new Blob([content], { type }));
-      const a = Object.assign(document.createElement("a"), { href: url, download: name });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    }
-
-    function downloadDocument(title, bodyHtml) {
-      downloadBlob(`${fileSlug(title)}.html`, exportDocument(title, bodyHtml), "text/html;charset=utf-8");
-      return "Downloaded. Open the file in any browser; it prints to PDF from there too.";
-    }
-
-    function printDocument(title, bodyHtml) {
-      const url = URL.createObjectURL(new Blob([exportDocument(title, bodyHtml, true)], { type: "text/html;charset=utf-8" }));
-      const w = window.open(url, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 120000);
-      if (!w) return downloadDocument(title, bodyHtml) + " (The print window was blocked.)";
-      return "In the print window choose “Save as PDF” as the printer to get a PDF.";
-    }
-
-    // Phones (on https) share the full text as a file, and you pick WhatsApp. Otherwise WhatsApp opens
-    // with the text filled in (shortened if very long: WhatsApp links can't carry a whole document).
-    const WA_MAX = 3500;
-    async function shareWhatsApp(title, bodyHtml) {
-      const box = document.createElement("div");
-      box.innerHTML = bodyHtml;
-      const text = `*${title}*\n\n${htmlToText(box)}`;
-      const file = new File([text], `${fileSlug(title)}.txt`, { type: "text/plain" });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title, text: title });
-          return "Shared.";
-        } catch (e) {
-          if (e.name === "AbortError") return "Share cancelled.";
-          // otherwise fall back to a WhatsApp link
-        }
-      }
-      const short = text.length > WA_MAX;
-      const msg = short ? `${text.slice(0, WA_MAX)}\n… (shortened: download the document for the full text)` : text;
-      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
-      return short ? "WhatsApp opened with a shortened text; send the downloaded file for the full document." : "WhatsApp opened with the text.";
-    }
-
-    // Wire a Download / Print / WhatsApp trio. getDoc() returns {title, body} or null when there's nothing yet.
-    function wireExportButtons(ids, getDoc, msgId) {
-      const say = (t, bad) => { if (msgId && $(msgId)) { $(msgId).textContent = t; $(msgId).className = `w-full text-xs ${bad ? "text-red-600" : "text-slate-500"}`; } };
-      const run = (fn) => async () => {
-        let doc;
-        try { doc = getDoc(); } catch (e) { say(`Could not prepare the document: ${e.message}`, true); return; }
-        if (!doc || !doc.body) { say("Nothing to save yet.", true); return; }
-        try { say(await fn(doc.title, doc.body)); } catch (e) { say(`Failed: ${e.message}`, true); }
-      };
-      $(ids.download).addEventListener("click", run(downloadDocument));
-      $(ids.print).addEventListener("click", run(printDocument));
-      $(ids.whatsapp).addEventListener("click", run(shareWhatsApp));
-    }
-
-    // ---- Main results: plot details + Record of Rights, in the language currently shown ----
-    function resultsDoc() {
-      const parts = [];
-      if ($("result").textContent.trim()) parts.push(`<h2>Plot details (odisha4kgeo)</h2>${cleanClone($("result")).innerHTML}`);
-      if ($("bhResult").textContent.trim()) {
-        const lang = typeof showEnglish !== "undefined" && showEnglish ? " (English translation)" : "";
-        parts.push(`<h2>Record of Rights (Bhulekh)${lang}</h2>${cleanClone($("bhResult")).innerHTML}`);
-      }
-      if (!parts.length) return null;
-      const plot = ($("bhPlot") && $("bhPlot").value.trim()) || "";
-      const kh = ($("bhKhatiyan") && $("bhKhatiyan").value.trim()) || "";
-      const title = "Land record" + (plot ? ` – plot ${plot}` : "") + (kh ? `, khatiyan ${kh}` : "");
-      return { title, body: parts.join("") };
-    }
-
-    if ($("exportBar")) {
-      wireExportButtons({ download: "exDownload", print: "exPrint", whatsapp: "exWhatsApp" }, resultsDoc, "exMsg");
-      const sync = () => { $("exportBar").hidden = !($("result").textContent.trim() || $("bhResult").textContent.trim()); };
-      const mo = new MutationObserver(sync);
-      ["result", "bhResult"].forEach((id) => mo.observe($(id), { childList: true, subtree: true, characterData: true }));
-      sync();
-    }
-  </script>
-  <!-- "Translate" button: whole page via Google Translate (same as fastkyl/app/static/js/translate-page.js) -->
-  <script>
-    // "Translate" button: translates the whole page with Google Translate (website widget), including
-    // results that appear later. Google's script loads only on the first click, and from then on the
-    // page's text is sent to Google to translate. The choice is remembered (googtrans cookie) and
-    // re-applied on reload; "Original" switches back. Self-contained: adds its own button and styles.
-    (() => {
-      if (window.__kylTranslatePage) return;
-      window.__kylTranslatePage = true;
-
-      const LANGS = [["en", "English"], ["or", "ଓଡ଼ିଆ (Odia)"], ["hi", "हिन्दी (Hindi)"], ["bn", "বাংলা (Bengali)"],
-        ["te", "తెలుగు (Telugu)"], ["ta", "தமிழ் (Tamil)"], ["ur", "اردو (Urdu)"]];
-      const SRC = "https://translate.google.com/translate_a/element.js?cb=__kylGtInit";
-
-      const css = document.createElement("style");
-      css.textContent = `
-    #gtWrap{position:fixed;top:8px;right:8px;z-index:2147483000;display:flex;gap:4px;align-items:center;font:13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-    #gtWrap button,#gtWrap select{height:32px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;padding:0 10px;box-shadow:0 1px 3px rgba(0,0,0,.15);cursor:pointer;font:inherit}
-    #gtWrap .gt-main{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
-    #gtWrap .gt-main:disabled{opacity:.6;cursor:wait}
-    #gtWrap [hidden]{display:none!important}
-    #gtMsg{position:fixed;top:44px;right:8px;z-index:2147483000;max-width:260px;background:#fff;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:6px 8px;font:12px/1.4 system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.15)}
-    #gtEl,.goog-te-banner-frame,iframe.skiptranslate,#goog-gt-tt,.goog-te-balloon-frame,.goog-tooltip,.VIpgJd-ZVi9od-ORHb-OEVmcd,.VIpgJd-ZVi9od-aZ2wEe-wOHMyf{display:none!important}
-    body{top:0!important;position:static}
-    .goog-text-highlight,font[style]{background:none!important;box-shadow:none!important}
-    @media print{#gtWrap,#gtMsg{display:none!important}}`;
-      document.head.appendChild(css);
-
-      const wrap = document.createElement("div");
-      wrap.id = "gtWrap";
-      wrap.className = "notranslate";
-      wrap.setAttribute("translate", "no");
-      wrap.innerHTML =
-        `<button type="button" class="gt-main" title="Translate this page with Google Translate">Translate</button>` +
-        `<select hidden aria-label="Page language" title="Page language (Google Translate)">` +
-        `<option value="">Original</option>${LANGS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>` +
-        `<span id="gtEl"></span>`;
-      const btn = wrap.querySelector("button");
-      const sel = wrap.querySelector("select");
-      const msg = document.createElement("div");
-      msg.id = "gtMsg";
-      msg.className = "notranslate";
-      msg.hidden = true;
-
-      const say = (t) => { msg.textContent = t; msg.hidden = !t; if (t) setTimeout(() => { msg.hidden = true; }, 8000); };
-      const cookieLang = () => { const m = document.cookie.match(/(?:^|;\s*)googtrans=\/[^/;]*\/([^;]+)/); return m ? decodeURIComponent(m[1]) : ""; };
-      const showPicker = (lang) => { btn.hidden = true; sel.hidden = false; sel.value = lang; };
-      const showButton = () => { sel.hidden = true; btn.hidden = false; btn.disabled = false; btn.textContent = "Translate"; };
-
-      let loading = null;
-      function load() {
-        if (loading) return loading;
-        loading = new Promise((resolve, reject) => {
-          const timer = setTimeout(() => { loading = null; reject(new Error("Google Translate did not answer; check the internet connection")); }, 20000);
-          window.__kylGtInit = () => {
-            clearTimeout(timer);
-            try {
-              // No pageLanguage: Google detects it, so the Odia parts and the English parts both translate.
-              new window.google.translate.TranslateElement({ autoDisplay: false }, "gtEl");
-              resolve();
-            } catch (e) { loading = null; reject(e); }
-          };
-          const s = document.createElement("script");
-          s.src = SRC;
-          s.onerror = () => { clearTimeout(timer); loading = null; reject(new Error("could not load Google Translate (blocked or offline)")); };
-          document.head.appendChild(s);
-        });
-        return loading;
-      }
-
-      async function combo() {
-        for (let i = 0; i < 100; i++) {
-          const c = document.querySelector("#gtEl select.goog-te-combo, select.goog-te-combo");
-          if (c && c.options.length > 1) return c;
-          await new Promise((r) => setTimeout(r, 100));
-        }
-        throw new Error("Google Translate did not start");
-      }
-
-      async function translateTo(lang) {
-        await load();
-        const c = await combo();
-        if (![...c.options].some((o) => o.value === lang)) throw new Error(`Google Translate has no ${lang}`);
-        c.value = lang;
-        c.dispatchEvent(new Event("change"));
-      }
-
-      function showOriginal() {
-        // Google's own "Show original" lives in its hidden banner frame; use it if it's there.
-        for (const f of document.querySelectorAll("iframe.skiptranslate, iframe.goog-te-banner-frame, iframe[id^=':']")) {
-          try {
-            const doc = f.contentWindow.document;
-            const b = [...doc.querySelectorAll("button, a, div[role=button]")].find((x) => /restore|original/i.test(`${x.id} ${x.textContent}`));
-            if (b) { b.click(); return true; }
-          } catch { /* not reachable: fall back below */ }
-        }
-        return false;
-      }
-
-      function forgetChoice() {
-        const gone = "googtrans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
-        document.cookie = gone;
-        document.cookie = `${gone}; domain=${location.hostname}`;
-        document.cookie = `${gone}; domain=.${location.hostname.split(".").slice(-2).join(".")}`;
-      }
-
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        btn.textContent = "Translating…";
-        try {
-          await translateTo("en");
-          showPicker("en");
-        } catch (e) {
-          showButton();
-          say(`Translate failed: ${e.message}.`);
-        }
-      });
-
-      sel.addEventListener("change", async () => {
-        const lang = sel.value;
-        if (!lang) {
-          forgetChoice();
-          if (showOriginal()) { showButton(); return; }
-          say("Restoring the original page…");
-          location.reload();  // the OTP session and settings survive; reloaded results need fetching again
-          return;
-        }
-        try { await translateTo(lang); } catch (e) { say(`Translate failed: ${e.message}.`); }
-      });
-
-      const start = () => {
-        document.body.appendChild(wrap);
-        document.body.appendChild(msg);
-        const lang = cookieLang();
-        if (lang && lang !== "auto") {  // translated before: carry on in that language
-          showPicker(lang);
-          load().catch((e) => { showButton(); say(`Translate failed: ${e.message}.`); });
-        }
-      };
-      if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
-    })();
-  </script>
+    h.obj.position.y=h.y;h.obj.visible=h.y>HIDE+.001;
+  }
+
+  for(const p of parts){if(!p.visible)continue;const u=p.userData;
+    u.life-=dt;if(u.life<=0){p.visible=false;continue;}
+    u.v.y-=2.6*dt;p.position.addScaledVector(u.v,dt);p.rotation.x+=dt*8;p.rotation.y+=dt*6;p.material.opacity=Math.min(1,u.life*2);}
+
+  if(hammer.visible){
+    swing.t+=dt;const k=Math.min(1,swing.t/.07);
+    hammer.position.copy(swing.target).add(tmpV.set(0,.13*(1-k),.04*(1-k)));
+    hammer.rotation.x=-.9*(1-k);
+    if(swing.t>.32)hammer.visible=false;
+  }
+
+  if(G.phase==='count'||G.phase==='play'){
+    scoreEl.textContent=G.score;
+    timefill.style.width=(G.time/DURATION*100)+'%';timefill.classList.toggle('low',G.time<10);
+    comboV.textContent=G.combo>=10?G.combo+' ×3':G.combo>=5?G.combo+' ×2':G.combo;
+    comboChip.classList.toggle('hot',G.combo>=5);
+  }
+
+  renderer.render(scene,camera);
+});
+}
+</script>
 </body>
 </html>
