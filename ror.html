@@ -23,6 +23,13 @@
       </label>
     </div>
 
+    <form id="gmForm" class="flex flex-wrap gap-2" autocomplete="off">
+      <input id="gmPaste" translate="no" placeholder="Paste from Google Maps: 20.296100, 85.824500 or a maps link"
+        class="flex-1 min-w-0 rounded border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <button type="submit" class="px-3 py-2 rounded bg-slate-700 text-white text-sm hover:bg-slate-800">Use &amp; fetch</button>
+      <p id="gmMsg" class="w-full text-xs text-slate-500">Exact spot from Google Maps: long-press it (phone) or right-click it (computer), copy the coordinates shown, and paste them here.</p>
+    </form>
+
     <div class="flex flex-wrap gap-3">
       <button id="detectBtn"
         class="inline-flex items-center gap-2 px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
@@ -40,12 +47,25 @@
 
     <div id="locShare" hidden class="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
       <span class="text-sm text-slate-700">Coordinates: <b id="locShareText" translate="no"></b></span>
-      <a id="locShareMap" target="_blank" rel="noopener" class="text-sm text-blue-700 underline">Open in Google Maps</a>
+      <a id="locShareMap" target="_blank" rel="noopener" class="text-sm text-blue-700 underline">Check in Google Maps</a>
       <span class="flex flex-wrap gap-2 sm:ml-auto">
         <button id="locShareWa" type="button" class="px-3 py-1.5 rounded bg-green-600 text-white text-sm hover:bg-green-700">Share on WhatsApp</button>
         <button id="locShareCopy" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-slate-700 text-sm hover:bg-slate-100">Copy</button>
+        <button id="adjustBtn" type="button" class="px-3 py-1.5 rounded border border-blue-300 bg-white text-blue-700 text-sm hover:bg-blue-50">Adjust on map</button>
       </span>
       <p id="locAcc" hidden class="w-full text-sm"></p>
+    </div>
+
+    <div id="adjustBox" hidden class="rounded-lg border border-slate-200 p-3 space-y-2">
+      <p id="adjustMsg" class="text-sm text-slate-700"></p>
+      <div id="adjustMap" class="w-full rounded border border-slate-200 bg-slate-50" style="height: 340px"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm text-slate-700">Pin: <b id="pinText" translate="no"></b></span>
+        <span class="flex flex-wrap gap-2 sm:ml-auto">
+          <button id="usePinBtn" type="button" class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm hover:bg-blue-700">Use pin location &amp; fetch</button>
+          <button id="closeMapBtn" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-slate-700 text-sm hover:bg-slate-100">Close map</button>
+        </span>
+      </div>
     </div>
 
     <div id="status" class="text-sm text-slate-600"></div>
@@ -249,8 +269,123 @@
       if (sharedLoc) sharedLoc.acc = n ? n.m : null;
       el.hidden = !n;
       if (n) { el.className = "w-full text-sm " + n.cls; el.textContent = n.text; }
-      if (typeof showAccuracyCircle === "function") showAccuracyCircle(same ? detectedFix : null);
+      if (typeof showAccuracyCircle === "function") showAccuracyCircle(detectedFix);  // kept as a reference while the pin is moved
     }
+
+    // ---- After Detect: check the spot on a map and correct it ----
+    // Opens on the detected point in satellite view with the accuracy circle; drag the pin or tap the
+    // right spot, then "Use pin location & fetch". Leaflet loads only when the map is first opened.
+    const SAT_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+    const SAT_ATTR = "Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community";
+    let adjMap = null, adjPin = null, adjCircle = null, leafletLoading = null;
+    function loadLeaflet() {
+      if (window.L) return Promise.resolve();
+      if (leafletLoading) return leafletLoading;
+      leafletLoading = new Promise((resolve, reject) => {
+        const css = document.createElement("link");
+        css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        document.head.appendChild(css);
+        const js = document.createElement("script");
+        js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        js.onload = () => resolve();
+        js.onerror = () => { leafletLoading = null; reject(new Error("could not load the map library")); };
+        document.head.appendChild(js);
+      });
+      return leafletLoading;
+    }
+    function showAccuracyCircle(fix) {
+      if (adjCircle) { adjCircle.remove(); adjCircle = null; }
+      if (!fix || !adjMap || !(Number(fix.acc) > 0)) return;
+      adjCircle = L.circle([Number(fix.lat), Number(fix.lng)], { radius: Number(fix.acc), color: "#2563eb", weight: 1, fillOpacity: 0.08, interactive: false }).addTo(adjMap);
+    }
+    function movePin(ll) {
+      adjPin.setLatLng(ll);
+      $("lat").value = ll.lat.toFixed(6);
+      $("lng").value = ll.lng.toFixed(6);
+      $("pinText").textContent = `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)}`;
+      syncLocShare();
+    }
+    async function openAdjustMap(lat, lng) {
+      lat = Number(lat); lng = Number(lng);
+      $("adjustBox").hidden = false;
+      $("adjustMsg").textContent = "Loading map...";
+      try { await loadLeaflet(); } catch (err) {
+        $("adjustMsg").textContent = `Map unavailable: ${err.message}. You can still type the coordinates or paste them from Google Maps.`;
+        return;
+      }
+      if (!adjMap) {
+        adjMap = L.map("adjustMap");
+        const tileErr = () => { $("adjustMsg").textContent = "Some map tiles failed to load; check the internet connection."; };
+        const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).on("tileerror", tileErr);
+        const sat = L.tileLayer(SAT_URL, { maxZoom: 19, maxNativeZoom: 18, attribution: SAT_ATTR }).on("tileerror", tileErr).addTo(adjMap);
+        L.control.layers({ "Map": street, "Satellite": sat }, null, { position: "topright" }).addTo(adjMap);
+        adjMap.on("click", (e) => movePin(e.latlng));
+      }
+      adjMap.setView([lat, lng], 18);
+      if (!adjPin) {
+        adjPin = L.marker([lat, lng], { draggable: true }).addTo(adjMap);
+        adjPin.on("dragend", () => movePin(adjPin.getLatLng()));
+      } else {
+        adjPin.setLatLng([lat, lng]);
+      }
+      $("pinText").textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      showAccuracy();  // draws the accuracy circle for a detected point
+      setTimeout(() => adjMap.invalidateSize(), 0);  // the box was hidden until now
+      $("adjustMsg").textContent = "Is the pin on your exact spot? The blue circle shows where you may really be. If not, " +
+        "drag the pin or tap the right spot (switch Map / Satellite at the top right), then press “Use pin location & fetch”.";
+      $("adjustBox").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    $("usePinBtn").addEventListener("click", () => {
+      const lat = $("lat").value.trim(), lng = $("lng").value.trim();
+      if (!lat || !lng) return;
+      postCoordinates(lng, lat);
+      $("status").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    $("closeMapBtn").addEventListener("click", () => { $("adjustBox").hidden = true; });
+    $("adjustBtn").addEventListener("click", () => {
+      const lat = parseFloat($("lat").value), lng = parseFloat($("lng").value);
+      if (isFinite(lat) && isFinite(lng)) openAdjustMap(lat, lng);
+    });
+    // ---- Paste a location from Google Maps (coordinates, or a full maps link) ----
+    // Google Maps can't send a location back to this page, so its coordinates are pasted in instead.
+    function parseMapsText(t) {
+      t = String(t || "").trim();
+      try { t = decodeURIComponent(t); } catch { /* keep as typed */ }
+      t = t.replace(/°\s*[NnEe]\b/g, "").replace(/°/g, "");
+      const pats = [
+        /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,                                        // place links
+        /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,                                         // .../@lat,lng,17z
+        /[?&](?:q|query|ll|center|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,    // ?q=lat,lng
+        /^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/,                           // "lat, lng"
+      ];
+      for (const re of pats) {
+        const m = t.match(re);
+        if (!m) continue;
+        let lat = Number(m[1]), lng = Number(m[2]);
+        if (Math.abs(lat) > 60 && Math.abs(lng) < 40) [lat, lng] = [lng, lat];  // pasted as "lng, lat"
+        if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+      }
+      return null;
+    }
+    function gmMsg(msg, kind) {
+      $("gmMsg").className = "w-full text-xs " + (kind === "error" ? "text-red-600" : kind === "ok" ? "text-green-700" : "text-slate-500");
+      $("gmMsg").textContent = msg;
+    }
+    $("gmForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const p = parseMapsText($("gmPaste").value);
+      if (!p) {
+        gmMsg("No coordinates found in that. In Google Maps, long-press (phone) or right-click (computer) the exact spot: " +
+          "the coordinates appear at the top or first in the menu. Copy and paste them here. Short links (maps.app.goo.gl) can't be read.", "error");
+        return;
+      }
+      gmMsg(`Using ${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} from Google Maps.`, "ok");
+      $("lat").value = p.lat.toFixed(6);
+      $("lng").value = p.lng.toFixed(6);
+      if (typeof placePin === "function") placePin([p.lat, p.lng], true);
+      if (typeof showLocShare === "function") showLocShare(p.lat, p.lng);
+      postCoordinates(p.lng, p.lat);
+    });
 
     // ---- Share the coordinates: WhatsApp and Copy ----
     // Shown whenever both fields hold valid coordinates (detected or typed).
@@ -311,6 +446,7 @@
           $("lat").value = latitude;
           detectedFix = { lat: Number(latitude).toFixed(6), lng: Number(longitude).toFixed(6), acc: accuracy };
           syncLocShare();
+          openAdjustMap(latitude, longitude);  // check / correct the spot on the map
           postCoordinates(longitude, latitude);
         },
         (err) => {
