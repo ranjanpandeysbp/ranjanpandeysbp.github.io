@@ -45,6 +45,7 @@
         <button id="locShareWa" type="button" class="px-3 py-1.5 rounded bg-green-600 text-white text-sm hover:bg-green-700">Share on WhatsApp</button>
         <button id="locShareCopy" type="button" class="px-3 py-1.5 rounded border border-slate-300 bg-white text-slate-700 text-sm hover:bg-slate-100">Copy</button>
       </span>
+      <p id="locAcc" hidden class="w-full text-sm"></p>
     </div>
 
     <div id="status" class="text-sm text-slate-600"></div>
@@ -199,12 +200,65 @@
       $("detectBtn").setAttribute("aria-busy", on ? "true" : "false");
     }
 
+    const EXACT_SPOT_HINT = "type the exact coordinates";
+    // ---- Best location fix + how far off it may be ----
+    // One quick reading is often a rough network/Wi-Fi guess (hundreds of metres). Watch the GPS for up
+    // to 15 s, keep the most accurate reading, and stop early once it is within 15 m.
+    const FIX_GOOD_M = 15, FIX_MAX_MS = 15000;
+    function bestFix(onProgress) {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) { reject(new Error("this browser has no location support")); return; }
+        let best = null, done = false, id = null, timer = null;
+        const finish = (ok, v) => {
+          if (done) return;
+          done = true;
+          if (id !== null) navigator.geolocation.clearWatch(id);
+          clearTimeout(timer);
+          ok ? resolve(v) : reject(v);
+        };
+        timer = setTimeout(() => best ? finish(true, best)
+          : finish(false, new Error("no location fix within 15 s; try near a window or outdoors")), FIX_MAX_MS);
+        id = navigator.geolocation.watchPosition((pos) => {
+          const c = pos.coords;
+          if (!best || c.accuracy < best.accuracy) best = { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy };
+          if (onProgress) onProgress(best.accuracy);
+          if (best.accuracy <= FIX_GOOD_M) finish(true, best);
+        }, (err) => {
+          if (!best && err.code !== 3) finish(false, err);  // a timeout is handled by our own timer
+        }, { enableHighAccuracy: true, maximumAge: 0, timeout: FIX_MAX_MS });
+      });
+    }
+    function accuracyNote(acc) {
+      acc = Number(acc);
+      if (!isFinite(acc) || acc <= 0) return null;
+      const m = Math.round(acc);
+      const fix = `go outdoors (away from buildings) and Detect again, or ${EXACT_SPOT_HINT}`;
+      const [grade, cls, tip] =
+        m <= 20 ? ["Good", "text-green-700", "fine for finding the plot."]
+        : m <= 50 ? ["Fair", "text-amber-700", `small plots may be confused with the neighbour's; check the plot found, or ${EXACT_SPOT_HINT}.`]
+        : m <= 150 ? ["Rough", "text-orange-700", `the plot found may be the wrong one: ${fix}.`]
+        : ["Poor", "text-red-600", "this is a network-based guess, not GPS. Turn on precise location (Android: Settings → Location → " +
+           "Google Location Accuracy on; iPhone: Settings → Privacy → Location Services → your browser → Precise Location), then " + fix + "."];
+      return { m, cls, text: `Accuracy: ${grade}, about ±${m} m. Your real position may be up to ${m} m from this point; ${tip}` };
+    }
+    let detectedFix = null;  // {lat, lng, acc}: the last detected point, so its accuracy is shown only while it is in the fields
+    function showAccuracy() {
+      const el = $("locAcc");
+      const same = detectedFix && sharedLoc && detectedFix.lat === sharedLoc.lat && detectedFix.lng === sharedLoc.lng;
+      const n = same ? accuracyNote(detectedFix.acc) : null;
+      if (sharedLoc) sharedLoc.acc = n ? n.m : null;
+      el.hidden = !n;
+      if (n) { el.className = "w-full text-sm " + n.cls; el.textContent = n.text; }
+      if (typeof showAccuracyCircle === "function") showAccuracyCircle(same ? detectedFix : null);
+    }
+
     // ---- Share the coordinates: WhatsApp and Copy ----
     // Shown whenever both fields hold valid coordinates (detected or typed).
     let sharedLoc = null;
     function locMessage() {
       const { lat, lng } = sharedLoc;
-      return `Location: ${lat}, ${lng}\nhttps://www.google.com/maps?q=${lat},${lng}`;
+      const acc = sharedLoc.acc ? ` (accuracy ±${sharedLoc.acc} m)` : "";
+      return `Location: ${lat}, ${lng}${acc}\nhttps://www.google.com/maps?q=${lat},${lng}`;
     }
     function syncLocShare() {
       const lat = parseFloat($("lat").value), lng = parseFloat($("lng").value);
@@ -216,6 +270,7 @@
       $("locShareMap").href = `https://www.google.com/maps?q=${sharedLoc.lat},${sharedLoc.lng}`;
       $("locShareCopy").textContent = "Copy";
       $("locShare").hidden = false;
+      showAccuracy();
     }
     ["lat", "lng"].forEach((id) => $(id).addEventListener("input", syncLocShare));
     function copyText(text) {
@@ -248,13 +303,13 @@
       }
       setBusy(true);
       setDetecting(true);
-      setStatus("Detecting location...");
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
+      setStatus("Detecting location... (up to 15 s for a precise fix)");
+      bestFix((acc) => setStatus(`Detecting location... best so far ±${Math.round(acc)} m (waiting up to 15 s for ±${FIX_GOOD_M} m)`)).then(
+        ({ longitude, latitude, accuracy }) => {
           setDetecting(false);
-          const { longitude, latitude } = pos.coords;
           $("lng").value = longitude;
           $("lat").value = latitude;
+          detectedFix = { lat: Number(latitude).toFixed(6), lng: Number(longitude).toFixed(6), acc: accuracy };
           syncLocShare();
           postCoordinates(longitude, latitude);
         },
@@ -262,8 +317,7 @@
           setDetecting(false);
           setBusy(false);
           setStatus(`Location error: ${err.message}`, "error");
-        },
-        { enableHighAccuracy: true, timeout: 15000 }
+        }
       );
     });
 
