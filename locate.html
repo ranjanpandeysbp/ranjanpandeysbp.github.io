@@ -135,27 +135,48 @@
         say("This browser has no location support.", "err");
         return;
       }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          if (opener && validTarget) {
-            if (send({ type: "kyl-location", lat: latitude, lng: longitude, accuracy })) {
-              say(`Sent (accuracy about ${Math.round(accuracy)} m). This window will close.`, "ok");
-              setTimeout(() => window.close(), 800);
-              return;
-            }
+      const onFix = ({ latitude, longitude, accuracy }) => {
+        if (opener && validTarget) {
+          if (send({ type: "kyl-location", lat: latitude, lng: longitude, accuracy })) {
+            say(`Sent (accuracy about ±${Math.round(accuracy)} m). This window will close.`, "ok");
+            setTimeout(() => window.close(), 800);
+            return;
           }
-          say(`Latitude ${latitude.toFixed(6)}, longitude ${longitude.toFixed(6)} ` +
-              `(about ${Math.round(accuracy)} m). Copy these into the app.`, "ok");
-          $("share").disabled = false;
-        },
-        (err) => {
-          $("share").disabled = false;
-          lowAccuracyNext = err.code === 3;  // after a timeout, a quicker network-based fix is better than none
-          showHelp(err);
-        },
-        { enableHighAccuracy: !lowAccuracyNext, timeout: 20000, maximumAge: lowAccuracyNext ? 60000 : 0 }
-      );
+        }
+        say(`Latitude ${latitude.toFixed(6)}, longitude ${longitude.toFixed(6)} ` +
+            `(accuracy about ±${Math.round(accuracy)} m). Copy these into the app.`, "ok");
+        $("share").disabled = false;
+      };
+      const onErr = (err) => {
+        $("share").disabled = false;
+        lowAccuracyNext = err.code === 3;  // after a timeout, a quicker network-based fix is better than none
+        showHelp(err);
+      };
+      if (lowAccuracyNext) {  // "Try again" after a timeout: take a quick, less precise fix
+        navigator.geolocation.getCurrentPosition((pos) => onFix(pos.coords), onErr,
+          { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
+        return;
+      }
+      // Watch the GPS for up to 15 s and keep the most accurate reading (stop early at ±15 m):
+      // a single reading is often a rough network guess, hundreds of metres off.
+      let best = null, done = false, timer = null;
+      const end = () => { done = true; navigator.geolocation.clearWatch(id); clearTimeout(timer); };
+      const id = navigator.geolocation.watchPosition((pos) => {
+        if (done) return;
+        const c = pos.coords;
+        if (!best || c.accuracy < best.accuracy) best = { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy };
+        if (best.accuracy <= 15) { end(); onFix(best); return; }
+        say(`Improving accuracy... best so far ±${Math.round(best.accuracy)} m (up to 15 s).`);
+      }, (err) => {
+        if (done || best || err.code === 3) return;
+        end(); onErr(err);
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+      timer = setTimeout(() => {
+        if (done) return;
+        end();
+        if (best) onFix(best);
+        else onErr({ code: 3, message: "Timeout expired" });
+      }, 15000);
     }
 
     $("retry").addEventListener("click", locate);
