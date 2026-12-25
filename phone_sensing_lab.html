@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone sensing lab</title>
+<meta name="theme-color" content="#0d1117">
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#151b23;--line:#262f3a;--ink:#edf2f7;--dim:#93a1b0;--acc:#4fe0c3;--rose:#ff6b81;--warn:#ffc27a;--bad:#ff6363}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:680px;margin:0 auto;padding:14px 16px 40px}
+h1{font-size:21px;margin:2px 0 10px;font-weight:650}h2{font-size:17px;margin:26px 0 8px}
+p,li{color:var(--dim)}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
+.tabs button{border:0;background:transparent;color:var(--dim);font-weight:600}
+.tabs button[aria-selected=true]{background:var(--line);color:var(--ink)}
+</style>
+<h1>Phone sensing lab</h1>
+<div class="tabs" role="tablist">
+  <button role="tab" id="tRoom" aria-selected="true">Room</button>
+  <button role="tab" id="tChest" aria-selected="false">On chest</button>
+</div>
+
+<!-- ================= ROOM ================= -->
+<section id="room">
+<style>
+.read{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:12px}
+.count{display:flex;align-items:baseline;gap:10px}
+#count{font-size:72px;line-height:1;font-weight:300;color:var(--acc);font-variant-numeric:tabular-nums}
+#countL{color:var(--dim)}
+#rstatus{margin:6px 0 10px;min-height:1.5em}#rstatus.w{color:var(--warn)}#rstatus.b{color:var(--bad)}
+#map{display:block;width:100%;height:230px;border-radius:10px}
+.mcap{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:4px}
+.meter{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim);margin-top:10px}
+.bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}#echob{height:100%;width:0;background:var(--acc)}
+#people{display:grid;gap:8px;margin-top:12px}
+.pc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.pc .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#062b24}
+.pc .t{font-weight:600}.pc .s{font-size:14px;color:var(--dim)}
+.pc canvas{width:90px;height:30px}
+</style>
+<div class="read">
+  <div class="count"><span id="count">--</span><span id="countL">people detected</span></div>
+  <div id="rstatus">Put the phone facing the room and press Start.</div>
+  <canvas id="map" aria-label="Distance from the phone over the last 60 seconds; bright = movement, dots = people"></canvas>
+  <div class="mcap"><span>60 s ago</span><span>now →</span></div>
+  <div class="meter"><span>Echo signal</span><div class="bar"><div id="echob"></div></div><span id="echot">-- dB</span></div>
+</div>
+<div id="people"></div>
+
+<style>
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.go{grid-column:1/-1;background:var(--acc);color:#062b24;border:0;font-weight:650;font-size:18px;min-height:54px}
+.go.on{background:#3a2228;color:var(--ink)}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+.chk{display:flex;align-items:center;gap:10px;grid-column:1/-1;font-size:16px;color:var(--ink);min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+</style>
+<div class="ctl">
+  <button class="go" id="rgo">Start</button>
+  <label>Sensitivity
+    <select id="sens"><option value="0.75">High</option><option value="1" selected>Medium</option><option value="1.4">Low</option></select>
+  </label>
+  <label>Sound band
+    <select id="band"><option value="18000-21000" selected>18–21 kHz</option><option value="17000-21000">17–21 kHz (sharper, may be audible)</option><option value="18000-22000">18–22 kHz</option></select>
+  </label>
+  <label class="chk"><input type="checkbox" id="alarm"> Beep and vibrate when someone walks in (starts 10 s after Start)</label>
+</div>
+
+<style>
+#log{list-style:none;padding:0;margin:0;font-size:15px}
+#log li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+#log li span{color:var(--dim)}
+.lh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+</style>
+<div class="lh"><h2>Events</h2><button id="copy" disabled>Copy log</button></div>
+<ul id="log"><li><span>Nothing yet</span></li></ul>
+
+<h2>Room mode: how to use it</h2>
+<ol>
+  <li>Turn <b>media volume to max</b>. Put the phone on a table or shelf around chest height, with its bottom edge (speaker and mic) facing the room.</li>
+  <li>Press Start and keep still for 2 seconds while it locks on. People who are moving show up straight away. People sitting still are found by their breathing after about <b>20 seconds</b>.</li>
+  <li>It works from 0.3 to about 3.5 m. People need to be at <b>different distances</b> to count separately: two people side by side at the same distance count as one.</li>
+  <li>It knows <b>how far</b> away someone is, but not in which direction, so the map shows distance only, and it can't tell sitting from standing or lying.</li>
+  <li>Fans, ACs and curtains blowing in a breeze look like movement. Hard walls can create echo "ghosts". It removes the obvious ones.</li>
+</ol>
+</section>
+
+<!-- ================= CHEST ================= -->
+<section id="chest" class="hidden">
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.two .v{font-size:60px;line-height:1;font-weight:300;font-variant-numeric:tabular-nums}
+#hbpm{color:var(--rose)}#bbpm{color:var(--acc)}
+.two .u{color:var(--dim);font-size:14px}
+#cstatus{margin:10px 0;min-height:1.5em}#cstatus.w{color:var(--warn)}#cstatus.b{color:var(--bad)}
+.wl{font-size:12px;color:var(--dim);margin-top:6px}
+#hwave,#bwave{display:block;width:100%;height:90px}
+.cgo{background:var(--rose);color:#2b0610}
+</style>
+<div class="read">
+  <div class="two">
+    <div><div class="v" id="hbpm">--</div><div class="u">heartbeats / min</div></div>
+    <div><div class="v" id="bbpm">--</div><div class="u">breaths / min</div></div>
+  </div>
+  <div id="cstatus">Lie on your back, press Start in 5 s, and put the phone on your chest.</div>
+  <div class="wl">Heartbeat</div><canvas id="hwave"></canvas>
+  <div class="wl">Breathing</div><canvas id="bwave"></canvas>
+  <div class="wl" id="cmeta">Motion sensor: --</div>
+</div>
+<div class="ctl">
+  <button class="go cgo" id="cgo">Start in 5 s</button>
+  <button id="csv" disabled style="grid-column:1/-1">Save log (CSV)</button>
+</div>
+<h2>On chest: how to use it</h2>
+<ol>
+  <li>Lie flat on a firm bed. Put the phone <b>screen-up on the left side of your chest</b>, on skin or a thin T-shirt.</li>
+  <li>Stay still and breathe normally. Heart rate shows after about 15 s and breathing after about 15–30 s.</li>
+  <li>To check the heart reading, count your wrist pulse for 30 seconds and double it.</li>
+</ol>
+</section>
+
+<p style="font-size:14px;margin-top:24px">An experiment, not a medical or security device. Room mode only runs while the screen is on, so keep the phone plugged in.</p>
+</main>
+
+<script>
+// Acoustic FMCW room sensing: a looping ultrasonic chirp, matched-filtered per
+// frame, gives a complex echo profile vs distance. From it:
+//  - motion per distance  = frame-to-frame change (walking, fidgeting)
+//  - breathing per distance = slow periodic phase change (PCA + autocorrelation)
+//  - people = clusters of those, tracked over time
+const SOUND = 343;
+function fftC(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < h; k++) {
+        const a = i + k, b = a + h, tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+function makeChirp(fs, f1, f2, T) {
+  const x = new Float32Array(T), dur = T / fs, k = (f2 - f1) / dur, taper = Math.round(T * 0.08);
+  for (let n = 0; n < T; n++) {
+    const u = n / fs; let w = 1;
+    if (n < taper) w = 0.5 - 0.5 * Math.cos(Math.PI * n / taper);
+    else if (n >= T - taper) w = 0.5 - 0.5 * Math.cos(Math.PI * (T - 1 - n) / taper);
+    x[n] = w * Math.cos(2 * Math.PI * (f1 * u + 0.5 * k * u * u));
+  }
+  return x;
+}
+class RoomDSP {
+  constructor(fs, f1 = 18000, f2 = 21000, T = 2048, maxR = 4) {
+    Object.assign(this, { fs, f1, f2, T });
+    this.chirp = makeChirp(fs, f1, f2, T);
+    const re = Float64Array.from(this.chirp), im = new Float64Array(T); fftC(re, im);
+    const k1 = Math.floor(f1 * T / fs), k2 = Math.ceil(f2 * T / fs);
+    for (let k = 0; k < T; k++) { const w = k >= k1 && k <= k2 ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (k - k1) / (k2 - k1)) : 0; re[k] *= w; im[k] *= w; }
+    this.Sre = re; this.Sim = im;
+    this.step = 6;                                   // samples per distance bin
+    this.dr = SOUND / (2 * fs) * this.step;          // metres per bin (~2.1 cm)
+    this.K = Math.floor(maxR / this.dr);
+    this.rate = fs / T;                              // frames per second (~23)
+    this.drate = this.rate / 2;                      // breathing history rate (~11.7 Hz)
+    this.HMAX = Math.round(this.drate * 32);
+    this.reset();
+  }
+  reset() {
+    const K = this.K;
+    this.buf = new Float32Array(this.T); this.fill = 0; this.frames = 0;
+    this.d0 = null; this.lockAcc = new Float64Array(this.T); this.moved = 0;
+    this.prevRe = new Float64Array(K); this.prevIm = new Float64Array(K);
+    this.prev2Re = new Float64Array(K); this.prev2Im = new Float64Array(K); this.primed = 0;
+    this.Pm = new Float64Array(K);                   // echo strength per bin (smoothed)
+    this.M = new Float64Array(K);                    // motion energy per bin (smoothed)
+    this.accRe = new Float64Array(K); this.accIm = new Float64Array(K); this.accN = 0;
+    this.hRe = Array.from({ length: K }, () => []); this.hIm = Array.from({ length: K }, () => []);
+    this.snrDb = 0;
+  }
+  push(x) {
+    for (let i = 0; i < x.length; i++) {
+      this.buf[this.fill++] = x[i];
+      if (this.fill === this.T) { this._frame(); this.fill = 0; }
+    }
+  }
+  _frame() {
+    const T = this.T, re = Float64Array.from(this.buf), im = new Float64Array(T);
+    fftC(re, im);
+    // multiply by conj(chirp spectrum), keep positive freqs only -> analytic correlation
+    for (let k = 0; k < T; k++) {
+      if (k === 0 || k > T / 2) { re[k] = 0; im[k] = 0; continue; }
+      const a = re[k], b = im[k], c = this.Sre[k], d = -this.Sim[k];
+      re[k] = 2 * (a * c - b * d); im[k] = -2 * (a * d + b * c);   // conj for inverse-by-forward
+    }
+    fftC(re, im);
+    for (let n = 0; n < T; n++) { re[n] /= T; im[n] = -im[n] / T; }
+    this.frames++;
+    // ---- lock onto the direct speaker->mic path (the strongest echo) ----
+    if (this.d0 === null) {
+      for (let n = 0; n < T; n++) this.lockAcc[n] += Math.hypot(re[n], im[n]);
+      if (this.frames >= 12) { let b = 0; for (let n = 1; n < T; n++) if (this.lockAcc[n] > this.lockAcc[b]) b = n; this.d0 = b; }
+      return;
+    }
+    let best = this.d0, bm = 0;
+    for (let o = -6; o <= 6; o++) { const n = (this.d0 + o + T) % T, m = Math.hypot(re[n], im[n]); if (m > bm) { bm = m; best = n; } }
+    if (best !== this.d0) { if (++this.moved > 10) { this.d0 = best; this.moved = 0; } } else this.moved = 0;
+    // noise floor from the far end of the frame (beyond max distance)
+    let nz = 0, cnt = 0; for (let n = this.d0 + Math.round(T * 0.75); n < this.d0 + T - 20; n++) { const i = n % T; nz += re[i] * re[i] + im[i] * im[i]; cnt++; }
+    this.snrDb += 0.1 * (10 * Math.log10((bm * bm + 1e-20) / (nz / cnt + 1e-20)) - this.snrDb);
+    // phase-reference to the direct path: removes common clock drift and gain wobble
+    const n0 = this.d0, rr = re[n0] / (bm || 1), ri = -im[n0] / (bm || 1);
+    for (let b = 0; b < this.K; b++) {
+      const n = (this.d0 + b * this.step) % T;
+      const pr = re[n] * rr - im[n] * ri, pi = re[n] * ri + im[n] * rr;
+      // second difference in time: ignores slow movement (breathing), catches fast (walking, fidgeting)
+      if (this.primed >= 2) {
+        const dr = pr - 2 * this.prevRe[b] + this.prev2Re[b], di = pi - 2 * this.prevIm[b] + this.prev2Im[b];
+        this.M[b] += 0.15 * (dr * dr + di * di - this.M[b]);
+        this.Pm[b] += 0.05 * (pr * pr + pi * pi - this.Pm[b]);
+      } else this.Pm[b] = pr * pr + pi * pi;
+      this.prev2Re[b] = this.prevRe[b]; this.prev2Im[b] = this.prevIm[b];
+      this.prevRe[b] = pr; this.prevIm[b] = pi;
+      this.accRe[b] += pr; this.accIm[b] += pi;
+    }
+    if (this.primed < 30) this.primed++;
+    if (++this.accN === 2) {
+      for (let b = 0; b < this.K; b++) {
+        const h1 = this.hRe[b], h2 = this.hIm[b];
+        h1.push(this.accRe[b] / 2); h2.push(this.accIm[b] / 2);
+        if (h1.length > this.HMAX) { h1.shift(); h2.shift(); }
+      }
+      this.accRe.fill(0); this.accIm.fill(0); this.accN = 0;
+    }
+  }
+  // ----- per-bin breathing analysis over the last `win` seconds -----
+  _breath(b, N) {
+    const I = this.hRe[b].slice(-N), Q = this.hIm[b].slice(-N);
+    let mi = 0, mq = 0; for (let k = 0; k < N; k++) { mi += I[k]; mq += Q[k]; } mi /= N; mq /= N;
+    let a = 0, c = 0, s = 0; for (let k = 0; k < N; k++) { const x = I[k] - mi, y = Q[k] - mq; a += x * x; c += y * y; s += x * y; }
+    const th = 0.5 * Math.atan2(2 * s, a - c), v0 = Math.cos(th), v1 = Math.sin(th);
+    let x = new Float64Array(N); for (let k = 0; k < N; k++) x[k] = (I[k] - mi) * v0 + (Q[k] - mq) * v1;
+    const ph = arcPhase(I, Q); if (ph) x = ph;          // big chest motion: use angle around the fitted circle
+    // smooth (0.5 s) + linear detrend
+    const sm = new Float64Array(N); for (let k = 0; k < N; k++) { let t = 0, m = 0; for (let j = Math.max(0, k - 3); j <= Math.min(N - 1, k + 3); j++) { t += x[j]; m++; } sm[k] = t / m; }
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let k = 0; k < N; k++) { sx += k; sy += sm[k]; sxx += k * k; sxy += k * sm[k]; }
+    const sl = (N * sxy - sx * sy) / (N * sxx - sx * sx), ic = (sy - sl * sx) / N;
+    for (let k = 0; k < N; k++) sm[k] -= sl * k + ic;
+    let r0 = 0; for (let k = 0; k < N; k++) r0 += sm[k] * sm[k];
+    const amp = Math.sqrt(r0 / N); if (!r0) return { amp: 0, conf: 0, bpm: 0, wave: sm };
+    const fs = this.drate, lo = Math.round(1.5 * fs), hi = Math.round(10 * fs);
+    const rs = new Float64Array(hi + 2);
+    for (let L = 1; L <= hi + 1; L++) { let t = 0; for (let k = 0; k + L < N; k++) t += sm[k] * sm[k + L]; rs[L] = (t / (N - L)) / (r0 / N); }
+    let z = 1; while (z < hi && rs[z] > 0) z++;
+    const pk = []; for (let L = Math.max(lo, z); L <= hi; L++) if (rs[L] > 0 && rs[L] >= rs[L - 1] && rs[L] >= rs[L + 1]) pk.push(L);
+    if (!pk.length) return { amp, conf: 0, bpm: 0, wave: sm };
+    const g = Math.max(...pk.map(L => rs[L]));
+    let L = pk.find(L => rs[L] >= 0.8 * g);
+    // breathing is lopsided (in != out), so a true full cycle correlates better than a half cycle
+    const L2 = pk.find(P => Math.abs(P - 2 * L) <= Math.max(2, 0.1 * L));
+    if (L2 && rs[L2] > rs[L] + 0.12) L = L2;
+    // very slow readings (< 9/min) are usually a missed half: accept the half-period if it's a decent peak
+    if (60 * fs / L < 9) { const Lh = pk.find(P => Math.abs(P - L / 2) <= Math.max(2, 0.1 * L / 2)); if (Lh && rs[Lh] >= 0.5 * rs[L]) L = Lh; }
+    const y0 = rs[L - 1], y1 = rs[L], y2 = rs[L + 1], den = y0 - 2 * y1 + y2, lag = L + (den ? 0.5 * (y0 - y2) / den : 0);
+    return { amp, conf: y1, bpm: 60 * fs / lag, wave: sm };
+  }
+  _mag(b) { return this.Pm[b]; }
+  // ----- detections -----
+  analyze(sens = 1, win = 20) {
+    const out = { ready: false, locked: this.d0 !== null, snr: this.snrDb, dr: this.dr, motionRow: [], moving: [], breathing: [] };
+    if (!out.locked) return out;
+    const K = this.K, b0 = Math.ceil(0.3 / this.dr);              // ignore the first 30 cm (phone itself)
+    // motion: bins well above the typical (median) frame-to-frame change
+    const ms = Array.from(this.M.slice(b0)).sort((a, b) => a - b), floor = ms[ms.length >> 1] || 1e-20;
+    out.motionRow = Array.from(this.M, m => 10 * Math.log10((m + 1e-20) / floor));
+    const thr = 10 ** ((10 * sens) / 10);                           // 10 dB over floor at sens 1
+    let cl = null;
+    for (let b = b0; b <= K; b++) {
+      const on = b < K && this.primed >= 30 && this.M[b] > thr * floor && this.M[b] > 0.01 * this.Pm[b];
+      if (on) { if (!cl) cl = { a: b, e: 0, w: 0, last: b }; cl.e += this.M[b]; cl.w += this.M[b] * b; cl.last = b; }
+      else if (cl && b - cl.last > 3) { if (cl.last - cl.a >= 1) out.moving.push({ r: cl.w / cl.e * this.dr, db: 10 * Math.log10(cl.e / (cl.last - cl.a + 1) / floor) }); cl = null; }
+    }
+    // breathing: needs `win` seconds of history
+    const N = Math.round(win * this.drate);
+    if (this.hRe[0].length < N) { out.secs = this.hRe[0].length / this.drate; return out; }
+    out.ready = true;
+    const kmax = Math.min(K, Math.floor(3.5 / this.dr)), res = [];
+    for (let b = b0; b < kmax; b++) res[b] = this._breath(b, N);
+    const amps = res.slice(b0).map(r => r.amp).sort((a, b) => a - b), na = amps[Math.floor(amps.length * 0.35)] || 1e-20;   // quiet-bin level
+    const good = b => res[b] && res[b].conf >= 0.45 && res[b].amp > 3.5 * na * sens && !(this.M[b] > thr * floor && this.M[b] > 0.01 * this.Pm[b]);
+    let c = null; const clusters = [];
+    for (let b = b0; b <= kmax; b++) {
+      if (b < kmax && good(b) && (!c || Math.abs(res[b].bpm - c.bpm) < 0.12 * c.bpm)) {
+        if (!c) c = { a: b, last: b, bpm: res[b].bpm, best: b, sw: 0, sb: 0, votes: [] };
+        c.votes.push(res[b].bpm);
+        c.last = b; c.sw += res[b].amp; c.sb += res[b].amp * b;
+        if (res[b].amp * res[b].conf > res[c.best].amp * res[c.best].conf) { c.best = b; c.bpm = res[b].bpm; }
+        if (c.peak === undefined || res[b].amp > res[c.peak].amp) c.peak = b;
+      } else if (c && (b - c.last > 4 || b >= kmax || (good(b) && Math.abs(res[b].bpm - c.bpm) >= 0.12 * c.bpm))) {
+        clusters.push(c); c = null; if (b < kmax && good(b)) b--;
+      }
+    }
+    if (c) clusters.push(c);
+    for (const q of clusters) {
+      const r = res[q.best];
+      const v = q.votes.slice().sort((a, b) => a - b);
+      q.r = q.peak * this.dr; q.conf = r.conf; q.bpm = v[v.length >> 1]; q.wave = r.wave; q.amp = q.sw;
+    }
+    // multipath ghosts: same rate and same breathing waveform farther away -> drop the farther one
+    clusters.sort((p, q) => q.amp - p.amp);
+    const keep = [];
+    for (const q of clusters) {
+      // same person (nearby, same rate) or a multipath ghost (same rate and same breathing pattern)
+      const twin = keep.find(p => (Math.abs(p.r - q.r) < 0.4 && Math.abs(p.bpm - q.bpm) < 0.1 * p.bpm) ||
+                                  (Math.abs(p.bpm - q.bpm) < 0.05 * p.bpm && Math.abs(corr(p.wave, q.wave)) > 0.8));
+      if (twin) { twin.ghosts = (twin.ghosts || 0) + 1; continue; }
+      keep.push(q);
+    }
+    keep.sort((p, q) => p.r - q.r);
+    out.breathing = keep.map(q => ({ r: q.r, bpm: q.bpm, conf: q.conf, wave: Array.from(q.wave), ghosts: q.ghosts || 0 }));
+    return out;
+  }
+}
+function solve3(A, b) {
+  const m = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < 3; c++) {
+    let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    if (Math.abs(m[p][c]) < 1e-12) return null;
+    [m[c], m[p]] = [m[p], m[c]];
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = m[r][c] / m[c][c]; for (let k = c; k < 4; k++) m[r][k] -= f * m[c][k]; }
+  }
+  return [m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]];
+}
+function arcPhase(X, Y) {
+  const N = X.length; let mx = 0, my = 0; for (let k = 0; k < N; k++) { mx += X[k]; my += Y[k]; } mx /= N; my /= N;
+  let sc = 0; for (let k = 0; k < N; k++) sc += (X[k] - mx) ** 2 + (Y[k] - my) ** 2; sc = Math.sqrt(sc / N) || 1e-12;
+  const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B = [0, 0, 0];
+  for (let k = 0; k < N; k++) { const u = (X[k] - mx) / sc, v = (Y[k] - my) / sc, row = [u, v, 1], z = -(u * u + v * v); for (let a = 0; a < 3; a++) { B[a] += row[a] * z; for (let b = 0; b < 3; b++) A[a][b] += row[a] * row[b]; } }
+  const s = solve3(A, B); if (!s) return null;
+  const cx = -s[0] / 2, cy = -s[1] / 2, r2 = cx * cx + cy * cy - s[2]; if (!(r2 > 0)) return null;
+  const r = Math.sqrt(r2); if (r > 25) return null;
+  let res = 0; const p = new Float64Array(N);
+  for (let k = 0; k < N; k++) { const u = (X[k] - mx) / sc - cx, v = (Y[k] - my) / sc - cy; res += (Math.hypot(u, v) - r) ** 2; p[k] = Math.atan2(v, u); }
+  if (Math.sqrt(res / N) > 0.35 * Math.max(r, 1)) return null;
+  for (let k = 1; k < N; k++) { let d = p[k] - p[k - 1]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p[k] = p[k - 1] + d; }
+  let lo = Infinity, hi = -Infinity; for (const v of p) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  return hi - lo > 0.8 ? p : null;
+}
+function corr(a, b) {
+  const n = Math.min(a.length, b.length); let ab = 0, aa = 0, bb = 0;
+  for (let k = 0; k < n; k++) { ab += a[k] * b[k]; aa += a[k] * a[k]; bb += b[k] * b[k]; }
+  return ab / Math.sqrt(aa * bb || 1);
+}
+// Turns detections into people with an id, distance and activity.
+class PeopleTracker {
+  constructor() { this.people = []; this.next = 1; this.nextNum = 1; }
+  update(det, t) {
+    const dets = [
+      ...det.moving.map(d => ({ ...d, kind: 'move' })),
+      ...det.breathing.map(d => ({ ...d, kind: 'breath' }))
+    ];
+    // merge motion and breathing detections that are close together
+    const merged = [];
+    for (const d of dets.sort((a, b) => a.r - b.r)) {
+      // a motion blob and a breathing person close together are one person; two breathing people need only 20 cm apart
+      const same = x => { const dd = Math.abs(x.r - d.r);
+        if (d.kind === 'breath' && x.breath && !x.move) return dd < 0.2 || (dd < 0.45 && Math.abs(x.bpm - d.bpm) < 0.15 * x.bpm);
+        return dd < 0.35; };
+      const m = merged.find(same);
+      if (m) { if (d.kind === 'breath') { m.bpm = d.bpm; m.conf = d.conf; m.wave = d.wave; m.breath = true; } else m.move = true; if (d.kind === 'move') m.r = d.r; }
+      else merged.push({ r: d.r, move: d.kind === 'move', breath: d.kind === 'breath', bpm: d.bpm, conf: d.conf, wave: d.wave });
+    }
+    for (const p of this.people) p.matched = false;
+    for (const d of merged) {
+      let best = null, bd = 0.5;
+      for (const p of this.people) if (!p.matched && Math.abs(p.r - d.r) < bd) { bd = Math.abs(p.r - d.r); best = p; }
+      if (!best) { best = { id: this.next++, r: d.r, born: t, hits: 0, track: [], seen: t }; this.people.push(best); }
+      best.matched = true; best.hits++; best.seen = t;
+      best.r += (d.move ? 0.6 : 0.3) * (d.r - best.r);
+      best.track.push([t, best.r]); while (best.track.length && t - best.track[0][0] > 2) best.track.shift();
+      best.move = d.move; best.breath = d.breath;
+      if (d.breath) { best.rateStable = best.rates && best.rates.length >= 2 && best.rates.slice(-3).filter(r => Math.abs(r - d.bpm) <= 0.15 * d.bpm).length >= 2; (best.rates = best.rates || []).push(d.bpm); if (best.rates.length > 7) best.rates.shift(); best.bpm = best.rates.slice().sort((a, b) => a - b)[best.rates.length >> 1]; best.conf = d.conf; best.wave = d.wave; best.lastBreath = t; }
+      if (d.move) best.lastMove = t;
+    }
+    // two tracks that are really one person: very close, or close with the same breathing rate -> keep the older
+    for (const a of this.people) for (const b of this.people) {
+      if (a === b || a.dead || b.dead || a.id > b.id) continue;
+      const dd = Math.abs(a.r - b.r), sameRate = a.bpm && b.bpm && Math.abs(a.bpm - b.bpm) < 0.15 * a.bpm;
+      if (dd < 0.2 || (dd < 0.45 && sameRate)) { b.dead = true; a.hits = Math.max(a.hits, b.hits); }
+    }
+    this.people = this.people.filter(p => !p.dead);
+    // drop people not seen for a while (still people are kept alive by their breathing)
+    this.people = this.people.filter(p => t - p.seen < 12);
+    for (const p of this.people) {
+      // speed = slope of distance over the last 2 s (least squares)
+      const tr = p.track; let v = 0;
+      if (tr.length > 2) { let st = 0, sr = 0, stt = 0, str = 0; for (const [a, b] of tr) { st += a; sr += b; stt += a * a; str += a * b; } const n = tr.length, den = n * stt - st * st; v = den ? (n * str - st * sr) / den : 0; }
+      p.v = v;
+      if (p.matched && p.move && Math.abs(v) > 0.15) p.state = v < 0 ? 'walking closer' : 'walking away';
+      else if (p.matched && p.move) p.state = 'moving';
+      else if (p.breath && t - p.lastBreath < 6) p.state = 'still';
+      else p.state = 'still';
+      p.confirmed = p.hits >= 3;
+      if (p.confirmed && !p.num) p.num = this.nextNum++;   // display number, given only to confirmed people
+    }
+    return this.people.filter(p => p.confirmed).sort((a, b) => a.r - b.r);
+  }
+}
+
+// Seismocardiography: heartbeat from a phone's accelerometer lying on the chest.
+// Band-pass 5..25 Hz on all three axes -> energy envelope -> autocorrelation.
+class Biquad {
+  constructor(type, f, fs, q = 0.7071) {
+    const w = 2 * Math.PI * f / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q);
+    let b0, b1, b2;
+    if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; }
+    else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; }
+    const a0 = 1 + al;
+    this.b = [b0 / a0, b1 / a0, b2 / a0]; this.a = [-2 * c / a0, (1 - al) / a0];
+    this.x1 = this.x2 = this.y1 = this.y2 = 0;
+  }
+  f(x) {
+    const y = this.b[0] * x + this.b[1] * this.x1 + this.b[2] * this.x2 - this.a[0] * this.y1 - this.a[1] * this.y2;
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y; return y;
+  }
+}
+class HeartDSP {
+  constructor() { this.reset(); }
+  reset() { this.hist = []; this.ts = []; this.fs = 0; this.chain = null; this.env = []; this.n = 0; this.lastMotion = null; }
+  _setup(fs) {
+    this.fs = fs;
+    const lp = Math.min(25, 0.42 * fs);
+    this.chain = [0, 1, 2].map(() => [new Biquad('hp', 5, fs), new Biquad('hp', 5, fs), new Biquad('lp', lp, fs), new Biquad('lp', lp, fs)]);
+    this.sm = [new Biquad('lp', 4, fs), new Biquad('lp', 4, fs)];
+    this.MAX = Math.round(fs * 20);
+  }
+  push(tms, x, y, z) {
+    if (!this.chain) {
+      this.ts.push(tms);
+      if (this.ts.length >= 60) {
+        const d = []; for (let i = 1; i < this.ts.length; i++) d.push(this.ts[i] - this.ts[i - 1]);
+        d.sort((a, b) => a - b); this._setup(1000 / d[d.length >> 1]);
+      }
+      return;
+    }
+    let e = 0; const v = [x, y, z];
+    for (let k = 0; k < 3; k++) { let s = v[k]; for (const f of this.chain[k]) s = f.f(s); e += s * s; }
+    const env = this.sm[1].f(this.sm[0].f(e));
+    this.n++;
+    if (this.n < this.fs * 2) return;           // let filters settle
+    this.env.push(Math.sqrt(Math.max(0, env)));   // amplitude envelope
+    if (this.env.length > this.MAX) this.env.shift();
+  }
+  analyze(winSec = 15) {
+    const fs = this.fs, out = { fs, ready: false, wave: [], bpm: null, conf: 0, beats: [], motion: false, secs: this.env.length / (fs || 1) };
+    if (!fs) return out;
+    const N = Math.min(this.env.length, Math.round(winSec * fs));
+    if (N < fs * 2) return out;
+    const e = this.env.slice(-N);
+    const srt = e.slice().sort((a, b) => a - b), med = srt[N >> 1] || 1e-12, p95 = srt[Math.floor(N * 0.95)];
+    const R = Math.round(fs), prior = e.slice(0, -R).sort((a, b) => a - b);
+    const recentMax = Math.max(...e.slice(-R));
+    if (prior.length > fs && recentMax > 5 * prior[Math.floor(prior.length * 0.9)]) this.lastMotion = out.secs;
+    out.motion = this.lastMotion != null && out.secs - this.lastMotion < 2;
+    out.settling = this.lastMotion != null && out.secs - this.lastMotion < winSec * 0.6;
+    const cap = p95 * 1.5;                       // clip spikes so one bump can't dominate
+    const c = e.map(v => Math.min(v, cap)), m = c.reduce((a, b) => a + b, 0) / N, x = c.map(v => v - m);
+    out.wave = c.map(v => v / (cap || 1));
+    out.ready = N >= fs * 10;
+    if (!out.ready) return out;
+    const r = L => { let s = 0; for (let k = 0; k + L < N; k++) s += x[k] * x[k + L]; return s / (N - L); };
+    const r0 = r(0) || 1e-12, lo = Math.round(0.4 * fs), hi = Math.round(1.5 * fs);   // 40..150 bpm
+    const rs = []; for (let L = 0; L <= hi + 1; L++) rs.push(r(L) / r0);
+    const pk = []; for (let L = lo; L <= hi; L++) if (rs[L] > 0 && rs[L] >= rs[L - 1] && rs[L] >= rs[L + 1]) pk.push(L);
+    if (!pk.length) return out;
+    const gmax = Math.max(...pk.map(L => rs[L]));
+    let bl = pk.find(L => rs[L] >= 0.7 * gmax);
+    // half-period check: a clear peak near bl/2 means bl is two beats, not one
+    const half = pk.find(L => Math.abs(L - bl / 2) <= Math.max(2, 0.1 * bl / 2));
+    if (half && rs[half] >= 0.5 * rs[bl]) bl = half;
+    const y0 = rs[bl - 1], y1 = rs[bl], y2 = rs[bl + 1], den = y0 - 2 * y1 + y2;
+    const lag = bl + (den ? 0.5 * (y0 - y2) / den : 0);
+    out.bpm = 60 * fs / lag; out.conf = Math.max(0, y1);
+    // stable = the last 3 estimates agree within 8% and are reasonably periodic
+    this.hist.push(out.conf >= 0.25 ? out.bpm : NaN); if (this.hist.length > 3) this.hist.shift();
+    const h = this.hist; out.stable = h.length === 3 && h.every(v => v > 0) && (Math.max(...h) - Math.min(...h)) <= 0.08 * Math.min(...h);
+    // beat markers: follow the rhythm, taking the strongest point near each expected beat
+    const P = lag; let k = 0;
+    for (let j = 0; j < Math.min(N, Math.round(P)); j++) if (c[j] > c[k]) k = j;
+    while (k < N) {
+      out.beats.push(k);
+      const a0 = k + Math.round(0.7 * P), a1 = Math.min(N - 1, k + Math.round(1.3 * P));
+      if (a0 >= N) break;
+      let nk = a0; for (let j = a0; j <= a1; j++) if (c[j] > c[nk]) nk = j;
+      k = nk;
+    }
+    return out;
+  }
+}
+
+// Breathing from the phone lying on the chest: the chest rise tilts the phone,
+// so gravity shifts slowly between axes. 3-axis PCA at 10 Hz + autocorrelation.
+class BreathAccel {
+  constructor() { this.reset(); }
+  reset() { this.acc = [0, 0, 0]; this.n = 0; this.t0 = null; this.h = [[], [], []]; }
+  push(tms, x, y, z) {
+    if (this.t0 === null) this.t0 = tms;
+    this.acc[0] += x; this.acc[1] += y; this.acc[2] += z; this.n++;
+    if (tms - this.t0 >= 100) {                       // 10 Hz
+      for (let k = 0; k < 3; k++) { this.h[k].push(this.acc[k] / this.n); if (this.h[k].length > 400) this.h[k].shift(); }
+      this.acc = [0, 0, 0]; this.n = 0; this.t0 += 100; if (tms - this.t0 > 300) this.t0 = tms;
+    }
+  }
+  analyze(win = 30) {
+    const N = Math.min(this.h[0].length, win * 10), out = { ready: N >= 150, bpm: null, conf: 0, wave: [] };
+    if (N < 40) return out;
+    const A = this.h.map(a => { const s = a.slice(-N); // detrend each axis
+      let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let k = 0; k < N; k++) { sx += k; sy += s[k]; sxx += k * k; sxy += k * s[k]; }
+      const sl = (N * sxy - sx * sy) / (N * sxx - sx * sx), ic = (sy - sl * sx) / N; return s.map((v, k) => v - sl * k - ic); });
+    // principal direction by power iteration on the 3x3 covariance
+    const C = [0, 1, 2].map(i => [0, 1, 2].map(j => A[i].reduce((t, v, k) => t + v * A[j][k], 0)));
+    let v = [0.3, 0.3, 0.9];
+    for (let it = 0; it < 30; it++) { const w = [0, 1, 2].map(i => C[i][0] * v[0] + C[i][1] * v[1] + C[i][2] * v[2]); const nn = Math.hypot(...w) || 1; v = w.map(q => q / nn); }
+    let x = A[0].map((_, k) => A[0][k] * v[0] + A[1][k] * v[1] + A[2][k] * v[2]);
+    x = x.map((_, k) => { let t = 0, m = 0; for (let j = Math.max(0, k - 3); j <= Math.min(N - 1, k + 3); j++) { t += x[j]; m++; } return t / m; });
+    const sd = Math.sqrt(x.reduce((t, q) => t + q * q, 0) / N) || 1; out.wave = x.map(q => q / sd);
+    if (!out.ready) return out;
+    const r = L => { let t = 0; for (let k = 0; k + L < N; k++) t += x[k] * x[k + L]; return t / (N - L); };
+    const r0 = r(0) || 1e-12, rs = []; for (let L = 0; L <= 101; L++) rs.push(r(L) / r0);
+    let z = 1; while (z < 100 && rs[z] > 0) z++;
+    const pk = []; for (let L = Math.max(15, z); L <= 100; L++) if (rs[L] > 0 && rs[L] >= rs[L - 1] && rs[L] >= rs[L + 1]) pk.push(L);
+    if (!pk.length) return out;
+    const g = Math.max(...pk.map(L => rs[L])), L = pk.find(L => rs[L] >= 0.8 * g);
+    const y0 = rs[L - 1], y1 = rs[L], y2 = rs[L + 1], den = y0 - 2 * y1 + y2;
+    out.bpm = 600 / (L + (den ? 0.5 * (y0 - y2) / den : 0)); out.conf = Math.max(0, y1);
+    return out;
+  }
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const col = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function fit(c) { const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h]; }
+const COLORS = ['#4fe0c3', '#ffc27a', '#8fb8ff', '#ff8fb1', '#c6f36b', '#d6a2ff'];
+let wake = null; async function keepAwake(on) { try { if (on) wake = await navigator.wakeLock.request('screen'); else if (wake) { wake.release(); wake = null; } } catch (e) {} }
+
+// ---------- tabs ----------
+function tab(which) {
+  $('tRoom').setAttribute('aria-selected', which === 'room'); $('tChest').setAttribute('aria-selected', which === 'chest');
+  $('room').classList.toggle('hidden', which !== 'room'); $('chest').classList.toggle('hidden', which !== 'chest');
+  if (which === 'chest' && R.ctx) roomStop(); if (which === 'room' && C.on) chestStop();
+}
+$('tRoom').onclick = () => tab('room'); $('tChest').onclick = () => tab('chest');
+
+// ================= ROOM =================
+const R = { ctx: null, cols: [], people: [], events: [], lastCount: 0, armAt: 0, mute: 0, lastAlert: 0, t0: 0 };
+function rstatus(t, c = '') { const s = $('rstatus'); s.textContent = t; s.className = c; }
+
+async function roomStart() {
+  const [f1, f2] = $('band').value.split('-').map(Number);
+  try {
+    R.ctx = new (window.AudioContext || window.webkitAudioContext)(); await R.ctx.resume();
+    R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  } catch (e) { rstatus('No microphone access: ' + (e.message || e.name) + '. Open this page from http://localhost (see the setup steps).', 'b'); if (R.ctx) R.ctx.close(); R.ctx = null; return; }
+  const fs = R.ctx.sampleRate, top = Math.min(f2, fs / 2 - 900);
+  R.dsp = new RoomDSP(fs, f1, top, 2048, 4); R.trk = new PeopleTracker();
+  const ab = R.ctx.createBuffer(1, R.dsp.T, fs); ab.getChannelData(0).set(R.dsp.chirp.map(v => v * 0.85));
+  R.src = R.ctx.createBufferSource(); R.src.buffer = ab; R.src.loop = true;
+  R.gain = R.ctx.createGain(); R.gain.gain.setValueAtTime(0, R.ctx.currentTime); R.gain.gain.linearRampToValueAtTime(1, R.ctx.currentTime + 0.5);
+  R.src.connect(R.gain).connect(R.ctx.destination); R.src.start();
+  const mic = R.ctx.createMediaStreamSource(R.stream), z = R.ctx.createGain(); z.gain.value = 0;
+  R.proc = R.ctx.createScriptProcessor(4096, 1, 1); R.proc.onaudioprocess = e => R.dsp.push(e.inputBuffer.getChannelData(0));
+  mic.connect(R.proc); R.proc.connect(z).connect(R.ctx.destination);
+  keepAwake(true);
+  R.t0 = performance.now(); R.cols = []; R.people = []; R.lastCount = 0; R.armAt = R.t0 + 10000;
+  R.timer = setInterval(roomTick, 500);
+  $('rgo').textContent = 'Stop'; $('rgo').classList.add('on'); $('band').disabled = true;
+  rstatus('Locking on… keep still');
+}
+function roomStop() {
+  clearInterval(R.timer);
+  try { R.gain.gain.setTargetAtTime(0, R.ctx.currentTime, 0.08); } catch (e) {}
+  const c = R.ctx, s = R.stream; setTimeout(() => { try { s.getTracks().forEach(t => t.stop()); c.close(); } catch (e) {} }, 300);
+  R.ctx = null; keepAwake(false);
+  $('rgo').textContent = 'Start'; $('rgo').classList.remove('on'); $('band').disabled = false;
+  rstatus('Stopped.'); $('count').textContent = '--';
+}
+function beep() {
+  try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch (e) {}
+  const o = R.ctx.createOscillator(), g = R.ctx.createGain(), t = R.ctx.currentTime; o.frequency.value = 1200; g.gain.value = 0;
+  for (let i = 0; i < 3; i++) { g.gain.setValueAtTime(0.5, t + i * 0.3); g.gain.setValueAtTime(0, t + i * 0.3 + 0.18); }
+  o.connect(g).connect(R.ctx.destination); o.start(t); o.stop(t + 1); R.mute = performance.now() + 1500;
+}
+function addEvent(text) {
+  R.events.unshift([new Date(), text]);
+  $('log').innerHTML = R.events.slice(0, 60).map(e => '<li>' + e[0].toLocaleTimeString() + ' <span>' + e[1] + '</span></li>').join('');
+  $('copy').disabled = false;
+}
+function personText(p) {
+  if (p.state.startsWith('walking')) return [p.state[0].toUpperCase() + p.state.slice(1), 'moving at ' + Math.abs(p.v).toFixed(1) + ' m/s'];
+  if (p.state === 'moving') return ['Moving in place', 'fidgeting, turning or gesturing'];
+  if (p.bpm && p.rateStable) return ['Still', 'breathing ' + p.bpm.toFixed(0) + ' / min'];
+  return ['Still', 'reading breathing…'];
+}
+function roomTick() {
+  const now = performance.now(), el = (now - R.t0) / 1000, sens = +$('sens').value;
+  if (now < R.mute) return;
+  const det = R.dsp.analyze(sens, 20);
+  const snr = det.snr || 0;
+  $('echob').style.width = Math.max(0, Math.min(100, snr * 1.6)) + '%';
+  $('echob').style.background = snr < 20 ? col('--bad') : snr < 32 ? col('--warn') : col('--acc');
+  $('echot').textContent = snr.toFixed(0) + ' dB';
+  if (!det.locked) { rstatus('Locking on… keep still'); return; }
+  if (snr < 18) { rstatus('The echo is weak. Turn media volume to max, or try the 17–21 kHz band.', 'b'); }
+  const ppl = R.trk.update(det, el); R.people = ppl;
+  // map column: motion per distance
+  R.cols.push({ row: det.motionRow, ppl: ppl.map(p => ({ id: p.num, r: p.r })) }); if (R.cols.length > 120) R.cols.shift();
+  $('count').textContent = ppl.length; $('countL').textContent = ppl.length === 1 ? 'person detected' : 'people detected';
+  if (snr >= 18) {
+    if (!det.ready) rstatus('Scanning for still people (they show up by their breathing)… ' + Math.max(0, Math.ceil(20 - (det.secs || 0))) + ' s');
+    else rstatus(ppl.length ? 'Watching' : 'Nobody detected between 0.3 and 3.5 m');
+  }
+  // people cards
+  $('people').innerHTML = ppl.map(p => { const [t, s] = personText(p), c = COLORS[(p.num - 1) % COLORS.length];
+    return `<div class="pc"><div class="dot" style="background:${c}">${p.num}</div><div><div class="t">${t} · ${p.r.toFixed(1)} m away</div><div class="s">${s}</div></div><canvas data-id="${p.num}"></canvas></div>`; }).join('');
+  for (const cv of $('people').querySelectorAll('canvas')) { const p = ppl.find(q => q.num == cv.dataset.id); spark(cv, p && p.wave, COLORS[(p.num - 1) % COLORS.length]); }
+  // events + alarm
+  const walking = ppl.find(p => p.state.startsWith('walking'));
+  if (ppl.length !== R.lastCount && det.ready) { addEvent(ppl.length > R.lastCount ? 'Count went up to ' + ppl.length : 'Count went down to ' + ppl.length); }
+  if (walking && now - R.lastAlert > 5000) {
+    R.lastAlert = now; addEvent('Person ' + walking.num + ' ' + walking.state + ' (' + walking.r.toFixed(1) + ' m)');
+    if ($('alarm').checked && now > R.armAt) beep();
+  }
+  R.lastCount = ppl.length;
+  drawMap();
+}
+function spark(cv, w, c) {
+  const [g, W, H] = fit(cv); g.clearRect(0, 0, W, H); if (!w || w.length < 2) return;
+  const s = w.slice(-120); let lo = Infinity, hi = -Infinity; for (const v of s) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  g.strokeStyle = c; g.lineWidth = 1.6; g.beginPath();
+  s.forEach((v, k) => { const x = k / (s.length - 1) * W, y = H - 3 - (v - lo) / ((hi - lo) || 1) * (H - 6); k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+}
+function drawMap() {
+  const [g, W, H] = fit($('map')); g.fillStyle = '#0a0e13'; g.fillRect(0, 0, W, H);
+  const maxR = 4, padL = 30, cw = (W - padL) / 120, dr = R.dsp ? R.dsp.dr : 0.0214, Y = r => H - r / maxR * H;
+  // heat: motion in dB over the quiet level
+  const rowsPx = Math.ceil(H / 3);
+  R.cols.forEach((c, i) => {
+    const x = padL + (120 - R.cols.length + i) * cw;
+    for (let p = 0; p < rowsPx; p++) {
+      const r0 = p / rowsPx * maxR, r1 = (p + 1) / rowsPx * maxR, b0 = Math.floor(r0 / dr), b1 = Math.max(b0 + 1, Math.floor(r1 / dr));
+      let m = -99; for (let b = b0; b < b1 && b < c.row.length; b++) if (c.row[b] > m) m = c.row[b];
+      if (r0 < 0.3) continue;
+      const v = Math.max(0, Math.min(1, (m - 4) / 26)); if (v <= 0.02) continue;
+      g.fillStyle = `rgba(79,224,195,${(0.15 + 0.85 * v).toFixed(2)})`; g.fillRect(x, Y(r1), cw + 0.5, Y(r0) - Y(r1) + 0.5);
+    }
+  });
+  // people tracks
+  const byId = {};
+  R.cols.forEach((c, i) => c.ppl.forEach(p => { (byId[p.id] = byId[p.id] || []).push([padL + (120 - R.cols.length + i + 0.5) * cw, Y(p.r)]); }));
+  for (const id in byId) { const pts = byId[id], cc = COLORS[(id - 1) % COLORS.length]; g.strokeStyle = cc; g.lineWidth = 2; g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
+  for (const p of R.people) { const cc = COLORS[(p.num - 1) % COLORS.length], y = Y(p.r); g.fillStyle = cc; g.beginPath(); g.arc(W - 9, y, 8, 0, 7); g.fill(); g.fillStyle = '#062b24'; g.font = 'bold 11px system-ui'; g.textAlign = 'center'; g.fillText(p.num, W - 9, y + 4); }
+  // distance axis
+  g.textAlign = 'left'; g.fillStyle = col('--dim'); g.font = '11px system-ui'; g.strokeStyle = 'rgba(255,255,255,0.07)';
+  for (let r = 1; r <= 3; r++) { g.beginPath(); g.moveTo(padL, Y(r)); g.lineTo(W, Y(r)); g.stroke(); g.fillText(r + ' m', 2, Y(r) + 4); }
+  g.fillText('phone', 2, H - 4);
+}
+$('rgo').onclick = () => R.ctx ? roomStop() : roomStart();
+$('copy').onclick = async () => { const t = R.events.slice().reverse().map(e => e[0].toLocaleString() + '\t' + e[1]).join('\n'); try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1500); } catch (e) {} };
+
+// ================= CHEST =================
+const C = { on: false, hist: [], shown: [], got: false };
+function cstatus(t, c = '') { const s = $('cstatus'); s.textContent = t; s.className = c; }
+function onMotion(e) { const a = e.accelerationIncludingGravity; if (!a || a.x == null) return; C.got = true; const t = performance.now(); C.h.push(t, a.x, a.y, a.z); C.b.push(t, a.x, a.y, a.z); }
+async function chestStart() {
+  try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') await DeviceMotionEvent.requestPermission(); } catch (e) {}
+  C.h = new HeartDSP(); C.b = new BreathAccel(); C.hist = []; C.shown = []; C.got = false; C.lastLog = 0;
+  addEventListener('devicemotion', onMotion); keepAwake(true);
+  C.t0 = Date.now(); C.on = true; C.timer = setInterval(chestTick, 500);
+  $('cgo').textContent = 'Stop'; $('cgo').classList.add('on'); $('csv').disabled = true;
+}
+function chestStop() {
+  C.on = false; clearInterval(C.timer); clearInterval(C.cd); removeEventListener('devicemotion', onMotion); keepAwake(false);
+  $('cgo').textContent = 'Start in 5 s'; $('cgo').classList.remove('on'); $('csv').disabled = !C.hist.length;
+  cstatus(C.hist.length ? 'Stopped. You can save the log.' : 'Stopped.');
+}
+function chestTick() {
+  const el = (Date.now() - C.t0) / 1000;
+  if (!C.got) { if (el > 3) cstatus('No motion sensor data. Open this page from http://localhost (see the setup steps).', 'b'); return; }
+  const h = C.h.analyze(), b = C.b.analyze();
+  $('cmeta').textContent = 'Motion sensor: ' + (h.fs ? h.fs.toFixed(0) + ' readings/s' : 'measuring…') + (h.fs && h.fs < 40 ? ' (too slow for heartbeat)' : '');
+  let hok = false;
+  if (!h.ready) cstatus('Hold still… ' + Math.max(0, Math.ceil(12 - el)) + ' s');
+  else if (h.motion || h.settling) cstatus('Movement detected. Lie still.', 'w');
+  else if (!h.stable) cstatus('Looking for a steady heartbeat. Move the phone a little to the left, or press it flat.', 'w');
+  else { hok = true; cstatus('Reading steady'); }
+  if (hok) { C.shown.push(h.bpm); if (C.shown.length > 5) C.shown.shift(); } else if (h.motion) C.shown = [];
+  const hm = C.shown.length ? C.shown.slice().sort((a, c) => a - c)[C.shown.length >> 1] : null;
+  const bok = b.ready && b.conf >= 0.45 && !h.motion;
+  $('hbpm').textContent = hok && hm ? hm.toFixed(0) : '--';
+  $('bbpm').textContent = bok ? b.bpm.toFixed(0) : '--';
+  if ((hok || bok) && el - C.lastLog >= 5) { C.lastLog = el; C.hist.push([el, hok ? hm : null, bok ? b.bpm : null]); }
+  line($('hwave'), h.wave, hok ? col('--rose') : col('--dim'), true, hok ? h.beats : null);
+  line($('bwave'), b.wave, bok ? col('--acc') : col('--dim'), false);
+}
+function line(cv, w, c, pos, beats) {
+  const [g, W, H] = fit(cv); g.clearRect(0, 0, W, H); if (!w || w.length < 2) return;
+  let lo = Infinity, hi = -Infinity; for (const v of w) { if (v < lo) lo = v; if (v > hi) hi = v; } if (pos) { lo = 0; hi = Math.max(1, hi); }
+  const X = k => k / (w.length - 1) * W, Yv = v => H - 6 - (v - lo) / ((hi - lo) || 1) * (H - 14);
+  g.strokeStyle = c; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); w.forEach((v, k) => k ? g.lineTo(X(k), Yv(v)) : g.moveTo(X(k), Yv(v))); g.stroke();
+  if (beats) { g.fillStyle = col('--ink'); for (const k of beats) { g.beginPath(); g.arc(X(k), Yv(w[k]) - 6, 2.5, 0, 7); g.fill(); } }
+}
+$('cgo').onclick = () => {
+  if (C.on || C.cd) { clearInterval(C.cd); C.cd = null; if (C.on) chestStop(); else { $('cgo').textContent = 'Start in 5 s'; cstatus('Cancelled.'); } return; }
+  let n = 5; $('cgo').textContent = 'Cancel'; cstatus('Starting in 5… put the phone on your chest');
+  C.cd = setInterval(() => { n--; if (n > 0) cstatus('Starting in ' + n + '… put the phone on your chest'); else { clearInterval(C.cd); C.cd = null; chestStart(); cstatus('Hold still…'); } }, 1000);
+};
+$('csv').onclick = () => {
+  const d = new Date(C.t0), L = ['time,seconds,heart_bpm,breaths_per_min'];
+  for (const [t, hb, br] of C.hist) L.push(new Date(C.t0 + t * 1000).toLocaleTimeString() + ',' + t.toFixed(0) + ',' + (hb ? hb.toFixed(1) : '') + ',' + (br ? br.toFixed(1) : ''));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\n')], { type: 'text/csv' }));
+  a.download = 'chest-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.csv'; a.click();
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (R.ctx || C.on)) keepAwake(true); });
+window.__lab = { R, C };    // for testing
+drawMap();
+}
+</script>
+</body>
+</html>
