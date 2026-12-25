@@ -1,14 +1,75 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensing</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f8;
+    --card: #ffffff;
+    --text: #1b1f23;
+    --border: #d5dade;
+    --accent: #0b6e69;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181b;
+      --card: #1e2428;
+      --text: #e8ecee;
+      --border: #364047;
+      --accent: #5cc8c0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 960px;
+    padding: clamp(20px, 5vw, 56px) clamp(16px, 4vw, 32px);
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.4;
+  }
+  h1 {
+    margin: 0 0 24px;
+    font-size: clamp(1.75rem, 6vw, 2.75rem);
+  }
+  /* One column on phones, more as the screen gets wider */
+  nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 12px;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    min-height: 64px;
+    padding: 16px 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: inherit;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  nav a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
 <body>
 
 <h1>Sensing</h1>
 
-<p><a href="phone_sensing_lab.html">Phone sensing</a></p>
-<p><a href="sonar_breathing.html">Sonar breathing</a></p>
-<p><a href="doppler_alarm.html">Doppler alarm</a></p>
-<p><a href="heartbeat_monitor.html">Heartbeat monitor</a></p>
-<p><a href="sonar_breathing.html">Sonar breathing</a></p>
+<nav aria-label="Sensing tools">
+  <a href="phone_sensing_lab.html">Phone sensing</a>
+  <a href="sonar_breathing.html">Sonar breathing</a>
+  <a href="doppler_alarm.html">Doppler alarm</a>
+  <a href="heartbeat_monitor.html">Heartbeat monitor</a>
+  <a href="sonar_breathing.html">Sonar breathing</a>
+</nav>
 
 </body>
 </html>
