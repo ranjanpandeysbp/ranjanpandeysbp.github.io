@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppler room alarm</title>
+<meta name="theme-color" content="#0f1312">
+<style>
+:root{color-scheme:dark;--bg:#0f1312;--panel:#171d1b;--line:#2a3431;--ink:#eef3ef;--dim:#9caba5;--acc:#c6f36b;--warn:#ffc27a;--bad:#ff5e5e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;transition:background .2s}
+body.alarm{background:#5a0d0d}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:650}h2{font-size:17px;margin:28px 0 8px}
+p,li{color:var(--dim)}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.read{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:14px}
+#state{font-size:40px;line-height:1.1;font-weight:600;color:var(--acc)}
+#state.m{color:var(--bad)}#state.idle{color:var(--dim)}
+#status{margin:6px 0 12px;min-height:1.5em;color:var(--dim)}#status.b{color:var(--bad)}
+canvas{display:block;width:100%}
+#spec{height:110px}#lvl{height:90px;margin-top:10px}
+.cap{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+.meter{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim);margin-top:10px}
+.bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}#echob{height:100%;width:0;background:var(--acc)}
+</style>
+<h1>Doppler room alarm</h1>
+<p style="margin:0">Your phone fills the room with an inaudible tone. Anyone walking around shifts the echo's pitch (the Doppler effect), and that's what sets it off.</p>
+<section class="read">
+  <div id="state" class="idle">Off</div>
+  <div id="status">Put the phone where it faces the room, then press Start.</div>
+  <canvas id="spec" aria-label="Echo spectrum around the tone"></canvas>
+  <div class="cap"><span>moving away</span><span>still</span><span>coming closer</span></div>
+  <canvas id="lvl" aria-label="Motion level, last 60 seconds"></canvas>
+  <div class="meter"><span>Echo signal</span><div class="bar"><div id="echob"></div></div><span id="echot">-- dB</span></div>
+</section>
+
+<style>
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+#go{grid-column:1/-1;background:var(--acc);color:#1a2605;border:0;font-weight:650;font-size:18px;min-height:54px}
+#go.on{background:#3a2020;color:var(--ink)}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+.chk{display:flex;align-items:center;gap:10px;grid-column:1/-1;font-size:16px;color:var(--ink);min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+</style>
+<section class="ctl">
+  <button id="go">Start</button>
+  <label>Sensitivity
+    <select id="sens"><option value="4">High</option><option value="6" selected>Medium</option><option value="10">Low</option></select>
+  </label>
+  <label>Arm after
+    <select id="delay"><option value="0">Right away</option><option value="10" selected>10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select>
+  </label>
+  <label>Tone
+    <select id="freq"><option value="17500">17.5 kHz</option><option value="18000">18 kHz</option><option value="18500">18.5 kHz</option><option value="19000" selected>19 kHz</option><option value="19500">19.5 kHz</option><option value="20000">20 kHz</option></select>
+  </label>
+  <button id="tune" disabled>Find best tone</button>
+  <label class="chk"><input type="checkbox" id="beep" checked> Beep and vibrate when motion is detected</label>
+</section>
+
+<style>
+#log{list-style:none;padding:0;margin:0;font-size:15px}
+#log li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink)}
+#log li span{color:var(--dim)}
+.lh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+</style>
+<div class="lh"><h2>Motion events <span id="cnt" style="color:var(--dim);font-weight:400"></span></h2><button id="copy" disabled>Copy log</button></div>
+<ul id="log"><li><span>Nothing yet</span></li></ul>
+
+<h2>Setting it up</h2>
+<ol>
+  <li>Turn <b>media volume to max</b>. Stand the phone up, or lay it with the bottom edge facing the room or doorway.</li>
+  <li>Press Start and leave during the arm delay. It learns what the quiet room sounds like first, so keep still for those few seconds.</li>
+  <li>It covers about 3–5 m. Walls block it, and doors and curtains weaken it.</li>
+  <li>Fans, ACs and curtains blowing in a breeze can set it off. Use <b>Low</b> sensitivity, or point the phone away from them.</li>
+  <li>Keep the screen on. Chrome stops the mic when the screen is off or the tab is in the background.</li>
+</ol>
+</main>
+
+<script>
+// Ultrasonic Doppler motion detector: energy shifted 25..300 Hz away from the
+// carrier (= a body moving ~0.2..2.5 m/s), relative to the carrier itself.
+function fftInPlace(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2, tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+class DopplerDSP {
+  constructor(fs, f0, N = 8192) {
+    this.fs = fs; this.N = N; this.hop = N / 2;
+    this.win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+    this.re = new Float64Array(N); this.im = new Float64Array(N);
+    this.buf = new Float32Array(N); this.fill = 0;
+    this.frames = [];                       // results waiting to be read
+    this.setF0(f0);
+  }
+  setF0(f) {
+    this.f0 = f; const bw = this.fs / this.N;
+    this.k0 = Math.round(f / bw); this.kin = Math.ceil(25 / bw); this.kout = Math.round(300 / bw);
+    this.fill = 0; this.frames = [];
+  }
+  push(x) {
+    for (let i = 0; i < x.length; i++) {
+      this.buf[this.fill++] = x[i];
+      if (this.fill === this.N) { this._frame(); this.buf.copyWithin(0, this.hop); this.fill = this.N - this.hop; }
+    }
+  }
+  _frame() {
+    const { N, re, im, win, k0, kin, kout } = this;
+    for (let i = 0; i < N; i++) { re[i] = this.buf[i] * win[i]; im[i] = 0; }
+    fftInPlace(re, im);
+    const p = k => re[k] * re[k] + im[k] * im[k];
+    let pc = 0, pu = 0, pl = 0, pn = 0;
+    for (let k = k0 - 2; k <= k0 + 2; k++) pc += p(k);
+    for (let k = kin; k <= kout; k++) { pu += p(k0 + k); pl += p(k0 - k); }
+    // noise reference well away from the carrier (600..900 Hz below)
+    const bw = this.fs / N, a = Math.round(600 / bw), b = Math.round(900 / bw);
+    for (let k = a; k <= b; k++) pn += p(k0 - k);
+    pn *= (kout - kin + 1) / (b - a + 1);
+    const spec = []; for (let k = -kout; k <= kout; k++) spec.push(10 * Math.log10((p(k0 + k) + 1e-20) / (pc + 1e-20)));
+    this.frames.push({
+      carrierDb: 10 * Math.log10((pc + 1e-20) / (pn / (kout - kin + 1) * 5 + 1e-20)),
+      score: 10 * Math.log10((pu + pl + 1e-20) / (pc + 1e-20)),
+      dir: 10 * Math.log10((pu + 1e-20) / (pl + 1e-20)),   // + approaching, - leaving
+      spec
+    });
+    if (this.frames.length > 50) this.frames.shift();
+  }
+  take() { const f = this.frames; this.frames = []; return f; }
+}
+// Turns frame scores into alarm decisions with a learned quiet baseline.
+class MotionGate {
+  constructor() { this.reset(); }
+  reset() { this.cal = []; this.base = null; this.hits = 0; this.quiet = 0; }
+  feed(f, thrDb) {
+    if (this.base === null) {
+      this.cal.push(f.score);
+      if (this.cal.length >= 30) { const s = this.cal.slice().sort((a, b) => a - b); this.base = s[s.length >> 1]; }
+      return { calibrating: true, level: 0 };
+    }
+    const level = f.score - this.base;
+    if (level > thrDb) this.hits++; else { this.hits = 0; if (level < thrDb / 2) this.base += 0.01 * (f.score - this.base); }
+    return { calibrating: false, level, motion: this.hits >= 2, dir: f.dir };
+  }
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const go = $('go'), sens = $('sens'), delayS = $('delay'), freq = $('freq'), tune = $('tune'), beepC = $('beep');
+let weak = false, ctx, osc, gain, stream, proc, dsp, gate, wake, raf, armAt = 0, armed = false, events = [], lastEvt = 0, mute = 0, lvlHist = [], lastSpec = null, tuning = false, inMotion = false;
+
+function status(t, cls = '') { const s = $('status'); s.textContent = t; s.className = cls; }
+function state(t, cls = '') { const s = $('state'); s.textContent = t; s.className = cls; }
+function col(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function fit(c) { const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== w * r) { c.width = w * r; c.height = h * r; } const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h]; }
+
+async function start() {
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  } catch (e) { status('No microphone access: ' + (e.message || e.name) + '. Open this page from http://localhost (see the instructions).', 'b'); if (ctx) ctx.close(); ctx = null; return; }
+  if (+freq.value > ctx.sampleRate / 2 - 800) freq.value = '18000';
+  dsp = new DopplerDSP(ctx.sampleRate, +freq.value); gate = new MotionGate();
+  osc = ctx.createOscillator(); osc.frequency.value = +freq.value;
+  gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(0.7, ctx.currentTime + 0.6);
+  osc.connect(gain).connect(ctx.destination); osc.start();
+  const src = ctx.createMediaStreamSource(stream), z = ctx.createGain(); z.gain.value = 0;
+  proc = ctx.createScriptProcessor(4096, 1, 1); proc.onaudioprocess = e => dsp.push(e.inputBuffer.getChannelData(0));
+  src.connect(proc); proc.connect(z).connect(ctx.destination);
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  armed = false; armAt = performance.now() + (+delayS.value) * 1000 + 800; lvlHist = [];
+  go.textContent = 'Stop'; go.classList.add('on'); tune.disabled = false;
+  loop();
+}
+function stop() {
+  cancelAnimationFrame(raf);
+  try { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); } catch (e) {}
+  setTimeout(() => { try { stream.getTracks().forEach(t => t.stop()); ctx.close(); } catch (e) {} ctx = null; }, 300);
+  try { wake && wake.release(); } catch (e) {}
+  document.body.classList.remove('alarm');
+  go.textContent = 'Start'; go.classList.remove('on'); tune.disabled = true;
+  state('Off', 'idle'); status('Stopped.');
+}
+function setTone(f) { freq.value = String(f); if (osc) osc.frequency.setValueAtTime(f, ctx.currentTime); if (dsp) dsp.setF0(f); if (gate) gate.reset(); }
+
+async function findTone() {
+  if (!ctx || tuning) return; tuning = true; tune.disabled = true; const res = [];
+  for (const o of freq.options) {
+    const f = +o.value; if (f > ctx.sampleRate / 2 - 800) continue;
+    status('Testing ' + f / 1000 + ' kHz…'); setTone(f); await new Promise(r => setTimeout(r, 1200));
+    const fr = dsp.take(); res.push([f, fr.length ? fr.reduce((a, b) => a + b.carrierDb, 0) / fr.length : -99]);
+  }
+  const best = Math.max(...res.map(r => r[1])), pick = res.filter(r => r[1] >= best - 6).sort((a, b) => b[0] - a[0])[0];
+  setTone(pick[0]); tuning = false; tune.disabled = false; status('Using ' + pick[0] / 1000 + ' kHz.');
+}
+
+function beep() {
+  if (!beepC.checked || !ctx) return;
+  try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch (e) {}
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+  o.frequency.value = 1200; g.gain.setValueAtTime(0, t);
+  for (let i = 0; i < 3; i++) { g.gain.setValueAtTime(0.5, t + i * 0.3); g.gain.setValueAtTime(0, t + i * 0.3 + 0.18); }
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 1);
+  mute = performance.now() + 1500;          // ignore our own beep
+}
+
+function addEvent(dir, lvl) {
+  const now = new Date();
+  events.unshift([now, dir > 1 ? 'coming closer' : dir < -1 ? 'moving away' : 'moving', lvl]);
+  $('log').innerHTML = events.slice(0, 50).map(e => '<li>' + e[0].toLocaleTimeString() + ' <span>' + e[1] + ' · +' + e[2].toFixed(0) + ' dB</span></li>').join('');
+  $('cnt').textContent = '(' + events.length + ')'; $('copy').disabled = false;
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  if (!dsp || tuning) return;
+  const now = performance.now(), thr = +sens.value, frames = dsp.take();
+  if (!armed && now >= armAt) { armed = true; gate.reset(); }
+  for (const f of frames) {
+    lastSpec = f.spec;
+    $('echob').style.width = Math.max(0, Math.min(100, f.carrierDb * 1.6)) + '%';
+    $('echob').style.background = f.carrierDb < 20 ? col('--bad') : f.carrierDb < 35 ? col('--warn') : col('--acc');
+    $('echot').textContent = f.carrierDb.toFixed(0) + ' dB';
+    weak = f.carrierDb < 18;
+    if (!armed || now < mute || weak) continue;
+    const r = gate.feed(f, thr);
+    if (r.calibrating) continue;
+    lvlHist.push(r.level); if (lvlHist.length > 700) lvlHist.shift();
+    if (r.motion && !inMotion && now - lastEvt > 3000) { lastEvt = now; addEvent(r.dir, r.level); beep(); }
+    inMotion = r.motion;
+  }
+  if (weak) { state('No echo', 'idle'); status('The tone isn\'t coming back. Turn the volume up or tap Find best tone.', 'b'); document.body.classList.remove('alarm'); }
+  else if (!armed) { state('Arming in ' + Math.ceil((armAt - now) / 1000) + ' s', 'idle'); status('Leave the room now, or keep still.'); }
+  else if (gate.base === null) { state('Learning…', 'idle'); status('Learning what the quiet room sounds like. Keep still.'); }
+  else if (now - lastEvt < 3000) { state('Motion!', 'm'); status('Someone is moving in front of the phone.'); document.body.classList.add('alarm'); }
+  else { state('Watching'); status(events.length ? 'Last motion at ' + events[0][0].toLocaleTimeString() : 'All quiet.'); document.body.classList.remove('alarm'); }
+  drawSpec(); drawLvl(thr);
+}
+
+function drawSpec() {
+  const [g, W, H] = fit($('spec')); g.clearRect(0, 0, W, H); if (!lastSpec || weak) return;
+  const n = lastSpec.length, c = n >> 1, kin = dsp.kin;
+  g.fillStyle = col('--line'); g.fillRect(W / 2 - 1, 0, 2, H);
+  for (let k = 0; k < n; k++) {
+    if (Math.abs(k - c) < kin) continue;
+    const v = Math.max(0, Math.min(1, (lastSpec[k] + 90) / 60)), x = k / (n - 1) * W;
+    g.fillStyle = v > 0.55 ? col('--bad') : col('--acc'); g.fillRect(x - 1.5, H - v * H, 3, v * H);
+  }
+}
+function drawLvl(thr) {
+  const [g, W, H] = fit($('lvl')); g.clearRect(0, 0, W, H);
+  const Y = v => H - Math.max(0, Math.min(1, (v + 3) / 30)) * H;
+  g.strokeStyle = col('--bad'); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, Y(thr)); g.lineTo(W, Y(thr)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = col('--dim'); g.font = '12px system-ui'; g.fillText('alarm level', 4, Y(thr) - 4);
+  if (lvlHist.length < 2) return;
+  g.strokeStyle = col('--acc'); g.lineWidth = 2; g.beginPath();
+  lvlHist.forEach((v, k) => { const x = (700 - lvlHist.length + k) / 699 * W; k ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); }); g.stroke();
+}
+
+go.addEventListener('click', () => ctx ? stop() : start());
+freq.addEventListener('change', () => setTone(+freq.value));
+tune.addEventListener('click', findTone);
+$('copy').addEventListener('click', async () => {
+  const t = events.slice().reverse().map(e => e[0].toLocaleString() + '\t' + e[1] + '\t+' + e[2].toFixed(0) + ' dB').join('\n');
+  try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1500); } catch (e) {}
+});
+document.addEventListener('visibilitychange', async () => { if (ctx && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} } });
+}
+</script>
+</body>
+</html>

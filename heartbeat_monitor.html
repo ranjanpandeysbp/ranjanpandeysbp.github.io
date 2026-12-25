@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chest heartbeat monitor</title>
+<meta name="theme-color" content="#170d12">
+<style>
+:root{color-scheme:dark;--bg:#170d12;--panel:#221419;--line:#3a232b;--ink:#f6ecee;--dim:#b39aa1;--acc:#ff6b81;--warn:#ffc27a;--bad:#ff8a8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:650}h2{font-size:17px;margin:28px 0 8px}
+p,li{color:var(--dim)}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.read{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:14px}
+.big{display:flex;align-items:baseline;gap:10px}
+#bpm{font-size:84px;line-height:1;font-weight:300;font-variant-numeric:tabular-nums;color:var(--acc)}
+.unit{color:var(--dim)}
+#heart{width:22px;height:22px;margin-left:auto;align-self:center;fill:var(--acc);opacity:.25;transition:opacity .15s,transform .15s}
+#heart.beat{opacity:1;transform:scale(1.25)}
+#status{margin:8px 0 12px;min-height:1.5em}#status.w{color:var(--warn)}#status.b{color:var(--bad)}
+canvas{display:block;width:100%;height:140px}
+.meta{font-size:14px;color:var(--dim);margin-top:8px}
+</style>
+<h1>Chest heartbeat monitor</h1>
+<p style="margin:0">Lay the phone flat on your chest. Each heartbeat moves your body a tiny amount, and the motion sensor picks it up.</p>
+<section class="read">
+  <div class="big"><span id="bpm">--</span><span class="unit">beats / min</span><svg id="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.3 8.4 2.2 4 6.3 4c2.3 0 3.8 1.3 5.7 3.4C13.9 5.3 15.4 4 17.7 4 21.8 4 23.7 8.4 22 11.7 19.5 16.4 12 21 12 21z"/></svg></div>
+  <div id="status">Press Start, lie on your back and put the phone on your chest.</div>
+  <canvas id="wave" aria-label="Heartbeat motion, last 15 seconds"></canvas>
+  <div class="meta" id="meta">Motion sensor: --</div>
+</section>
+
+<style>
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+#go{grid-column:1/-1;background:var(--acc);color:#2b0610;border:0;font-weight:650;font-size:18px;min-height:54px}
+#go.on{background:#5a2a35;color:var(--ink)}
+</style>
+<section class="ctl">
+  <button id="go">Start</button>
+  <button id="delay">Start in 5 s</button>
+  <button id="csv" disabled>Save log (CSV)</button>
+</section>
+
+<style>
+#histc{height:120px;margin-top:6px}
+.row{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--dim)}.row b{color:var(--ink);font-weight:600}
+</style>
+<h2>This session</h2>
+<div class="row"><span>Time <b id="dur">0:00</b></span><span>Average <b id="avg">--</b></span><span>Range <b id="rng">--</b></span></div>
+<canvas id="histc" aria-label="Heart rate over the session"></canvas>
+
+<h2>Getting a good reading</h2>
+<ol>
+  <li>Lie flat on your back on a firm surface: a bed works, a soft sofa is harder.</li>
+  <li>Put the phone <b>screen-up on your chest, on the left side over the breastbone</b>. Skin or a thin T-shirt is best.</li>
+  <li>Breathe normally and stay completely still. Talking, swallowing or shifting resets the reading.</li>
+  <li>The first number shows after about 15 seconds. To check it, count your pulse at your wrist for 30 seconds and double it.</li>
+</ol>
+<p style="font-size:14px">This is an experiment, not a medical device. Don't use it to check for a heart condition.</p>
+</main>
+
+<script>
+// Seismocardiography: heartbeat from a phone's accelerometer lying on the chest.
+// Band-pass 5..25 Hz on all three axes -> energy envelope -> autocorrelation.
+class Biquad {
+  constructor(type, f, fs, q = 0.7071) {
+    const w = 2 * Math.PI * f / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q);
+    let b0, b1, b2;
+    if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; }
+    else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; }
+    const a0 = 1 + al;
+    this.b = [b0 / a0, b1 / a0, b2 / a0]; this.a = [-2 * c / a0, (1 - al) / a0];
+    this.x1 = this.x2 = this.y1 = this.y2 = 0;
+  }
+  f(x) {
+    const y = this.b[0] * x + this.b[1] * this.x1 + this.b[2] * this.x2 - this.a[0] * this.y1 - this.a[1] * this.y2;
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y; return y;
+  }
+}
+class HeartDSP {
+  constructor() { this.reset(); }
+  reset() { this.hist = []; this.ts = []; this.fs = 0; this.chain = null; this.env = []; this.n = 0; this.lastMotion = null; }
+  _setup(fs) {
+    this.fs = fs;
+    const lp = Math.min(25, 0.42 * fs);
+    this.chain = [0, 1, 2].map(() => [new Biquad('hp', 5, fs), new Biquad('hp', 5, fs), new Biquad('lp', lp, fs), new Biquad('lp', lp, fs)]);
+    this.sm = [new Biquad('lp', 4, fs), new Biquad('lp', 4, fs)];
+    this.MAX = Math.round(fs * 20);
+  }
+  push(tms, x, y, z) {
+    if (!this.chain) {
+      this.ts.push(tms);
+      if (this.ts.length >= 60) {
+        const d = []; for (let i = 1; i < this.ts.length; i++) d.push(this.ts[i] - this.ts[i - 1]);
+        d.sort((a, b) => a - b); this._setup(1000 / d[d.length >> 1]);
+      }
+      return;
+    }
+    let e = 0; const v = [x, y, z];
+    for (let k = 0; k < 3; k++) { let s = v[k]; for (const f of this.chain[k]) s = f.f(s); e += s * s; }
+    const env = this.sm[1].f(this.sm[0].f(e));
+    this.n++;
+    if (this.n < this.fs * 2) return;           // let filters settle
+    this.env.push(Math.sqrt(Math.max(0, env)));   // amplitude envelope
+    if (this.env.length > this.MAX) this.env.shift();
+  }
+  analyze(winSec = 15) {
+    const fs = this.fs, out = { fs, ready: false, wave: [], bpm: null, conf: 0, beats: [], motion: false, secs: this.env.length / (fs || 1) };
+    if (!fs) return out;
+    const N = Math.min(this.env.length, Math.round(winSec * fs));
+    if (N < fs * 2) return out;
+    const e = this.env.slice(-N);
+    const srt = e.slice().sort((a, b) => a - b), med = srt[N >> 1] || 1e-12, p95 = srt[Math.floor(N * 0.95)];
+    const R = Math.round(fs), prior = e.slice(0, -R).sort((a, b) => a - b);
+    const recentMax = Math.max(...e.slice(-R));
+    if (prior.length > fs && recentMax > 5 * prior[Math.floor(prior.length * 0.9)]) this.lastMotion = out.secs;
+    out.motion = this.lastMotion != null && out.secs - this.lastMotion < 2;
+    out.settling = this.lastMotion != null && out.secs - this.lastMotion < winSec * 0.6;
+    const cap = p95 * 1.5;                       // clip spikes so one bump can't dominate
+    const c = e.map(v => Math.min(v, cap)), m = c.reduce((a, b) => a + b, 0) / N, x = c.map(v => v - m);
+    out.wave = c.map(v => v / (cap || 1));
+    out.ready = N >= fs * 10;
+    if (!out.ready) return out;
+    const r = L => { let s = 0; for (let k = 0; k + L < N; k++) s += x[k] * x[k + L]; return s / (N - L); };
+    const r0 = r(0) || 1e-12, lo = Math.round(0.4 * fs), hi = Math.round(1.5 * fs);   // 40..150 bpm
+    const rs = []; for (let L = 0; L <= hi + 1; L++) rs.push(r(L) / r0);
+    const pk = []; for (let L = lo; L <= hi; L++) if (rs[L] > 0 && rs[L] >= rs[L - 1] && rs[L] >= rs[L + 1]) pk.push(L);
+    if (!pk.length) return out;
+    const gmax = Math.max(...pk.map(L => rs[L]));
+    let bl = pk.find(L => rs[L] >= 0.7 * gmax);
+    // half-period check: a clear peak near bl/2 means bl is two beats, not one
+    const half = pk.find(L => Math.abs(L - bl / 2) <= Math.max(2, 0.1 * bl / 2));
+    if (half && rs[half] >= 0.5 * rs[bl]) bl = half;
+    const y0 = rs[bl - 1], y1 = rs[bl], y2 = rs[bl + 1], den = y0 - 2 * y1 + y2;
+    const lag = bl + (den ? 0.5 * (y0 - y2) / den : 0);
+    out.bpm = 60 * fs / lag; out.conf = Math.max(0, y1);
+    // stable = the last 3 estimates agree within 8% and are reasonably periodic
+    this.hist.push(out.conf >= 0.25 ? out.bpm : NaN); if (this.hist.length > 3) this.hist.shift();
+    const h = this.hist; out.stable = h.length === 3 && h.every(v => v > 0) && (Math.max(...h) - Math.min(...h)) <= 0.08 * Math.min(...h);
+    // beat markers: follow the rhythm, taking the strongest point near each expected beat
+    const P = lag; let k = 0;
+    for (let j = 0; j < Math.min(N, Math.round(P)); j++) if (c[j] > c[k]) k = j;
+    while (k < N) {
+      out.beats.push(k);
+      const a0 = k + Math.round(0.7 * P), a1 = Math.min(N - 1, k + Math.round(1.3 * P));
+      if (a0 >= N) break;
+      let nk = a0; for (let j = a0; j <= a1; j++) if (c[j] > c[nk]) nk = j;
+      k = nk;
+    }
+    return out;
+  }
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const go = $('go'), csvB = $('csv'), delayB = $('delay');
+let dsp, timer, wake, t0 = 0, on = false, hist = [], lastLog = 0, shown = [], gotEvent = false, lastBeatDraw = -1;
+
+function status(t, cls = '') { const s = $('status'); s.textContent = t; s.className = cls; }
+function col(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function fit(c) { const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== w * r) { c.width = w * r; c.height = h * r; } const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h]; }
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+  gotEvent = true; dsp.push(performance.now(), a.x, a.y, a.z);
+}
+
+async function start() {
+  if (!('DeviceMotionEvent' in window)) { status('This browser has no motion sensor access.', 'b'); return; }
+  try { if (typeof DeviceMotionEvent.requestPermission === 'function') await DeviceMotionEvent.requestPermission(); } catch (e) {}
+  dsp = new HeartDSP(); gotEvent = false; hist = []; shown = []; lastLog = 0;
+  addEventListener('devicemotion', onMotion);
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  t0 = Date.now(); on = true;
+  timer = setInterval(tick, 500);
+  go.textContent = 'Stop'; go.classList.add('on'); csvB.disabled = true; delayB.disabled = true;
+  status('Hold still…');
+}
+function stop() {
+  on = false; clearInterval(timer); removeEventListener('devicemotion', onMotion);
+  try { wake && wake.release(); } catch (e) {}
+  go.textContent = 'Start'; go.classList.remove('on'); csvB.disabled = !hist.length; delayB.disabled = false;
+  status(hist.length ? 'Stopped. You can save the log.' : 'Stopped.');
+}
+
+function tick() {
+  const el = (Date.now() - t0) / 1000;
+  $('dur').textContent = Math.floor(el / 60) + ':' + String(Math.floor(el % 60)).padStart(2, '0');
+  if (!gotEvent) { if (el > 3) status('No motion sensor data. Open this page from http://localhost (see the instructions).', 'b'); return; }
+  const r = dsp.analyze();
+  $('meta').textContent = 'Motion sensor: ' + (r.fs ? r.fs.toFixed(0) + ' readings/s' : 'measuring…') + (r.fs && r.fs < 40 ? ' (too slow for good results)' : '');
+  let ok = false;
+  if (!r.fs || !r.ready) status('Hold still… (' + Math.max(0, Math.ceil(12 - el)) + ' s)');
+  else if (r.motion) status('Movement detected. Lie still.', 'w');
+  else if (r.settling) status('Settling after movement…', 'w');
+  else if (!r.stable) status('Looking for a steady heartbeat. Move the phone a little to the left, or press it flat.', 'w');
+  else { ok = true; status('Heartbeat steady'); }
+  if (ok) { shown.push(r.bpm); if (shown.length > 5) shown.shift(); } else if (r.motion) shown = [];
+  const med = shown.length ? shown.slice().sort((a, b) => a - b)[shown.length >> 1] : null;
+  $('bpm').textContent = ok && med ? med.toFixed(0) : '--';
+  if (ok && el - lastLog >= 5) { lastLog = el; hist.push([el, med, r.conf]); summary(); }
+  draw(r, ok); drawHist();
+  // pulse the heart icon on the most recent marked beat
+  if (ok && r.beats.length) { const b = r.beats[r.beats.length - 1]; if (r.wave.length - b < r.fs * 0.6 && b !== lastBeatDraw) { lastBeatDraw = b; const h = $('heart'); h.classList.add('beat'); setTimeout(() => h.classList.remove('beat'), 180); } }
+}
+
+function summary() {
+  const v = hist.map(h => h[1]);
+  $('avg').textContent = (v.reduce((a, b) => a + b, 0) / v.length).toFixed(0);
+  $('rng').textContent = Math.min(...v).toFixed(0) + '–' + Math.max(...v).toFixed(0);
+}
+function draw(r, ok) {
+  const [g, W, H] = fit($('wave')); g.clearRect(0, 0, W, H);
+  const w = r.wave; if (!w || w.length < 2) return;
+  const n = Math.round((r.fs || 60) * 15), off = n - w.length, X = k => (off + k) / (n - 1) * W, Y = v => H - 8 - Math.min(1, v) * (H - 20);
+  g.strokeStyle = ok ? col('--acc') : col('--dim'); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  w.forEach((v, k) => k ? g.lineTo(X(k), Y(v)) : g.moveTo(X(k), Y(v))); g.stroke();
+  if (ok) { g.fillStyle = col('--ink'); for (const b of r.beats) { g.beginPath(); g.arc(X(b), Y(w[b]) - 7, 3, 0, 7); g.fill(); } }
+}
+function drawHist() {
+  const [g, W, H] = fit($('histc')); g.clearRect(0, 0, W, H);
+  g.fillStyle = col('--dim'); g.font = '12px system-ui'; g.strokeStyle = col('--line');
+  const Y = v => H - (v - 40) / 100 * H;
+  for (const v of [60, 80, 100, 120]) { g.beginPath(); g.moveTo(28, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillText(v, 0, Y(v) + 4); }
+  if (!hist.length) { g.fillText('A reading is added every 5 s while the heartbeat is steady', 32, H / 2 + 14); return; }
+  const T = Math.max(60, hist[hist.length - 1][0]); g.fillStyle = col('--acc');
+  for (const [t, b] of hist) { g.beginPath(); g.arc(28 + t / T * (W - 34), Y(b), 2.5, 0, 7); g.fill(); }
+}
+function saveCsv() {
+  const d = new Date(t0), L = ['time,seconds,beats_per_min,confidence'];
+  for (const [t, b, c] of hist) L.push(new Date(t0 + t * 1000).toLocaleTimeString() + ',' + t.toFixed(0) + ',' + b.toFixed(1) + ',' + c.toFixed(2));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\n')], { type: 'text/csv' }));
+  a.download = 'heartbeat-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.csv'; a.click();
+}
+
+go.addEventListener('click', () => on ? stop() : start());
+delayB.addEventListener('click', () => { let n = 5; delayB.disabled = true; const iv = setInterval(() => { status('Starting in ' + n + '… put the phone on your chest'); if (n-- <= 0) { clearInterval(iv); start(); } }, 1000); });
+csvB.addEventListener('click', saveCsv);
+document.addEventListener('visibilitychange', async () => { if (on && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} } });
+drawHist();
+}
+</script>
+</body>
+</html>
