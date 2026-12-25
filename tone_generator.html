@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tone generator</title>
-<meta name="claude:search" content="A tone generator that plays any frequency from 1 Hz to the top of hearing, with sine, square, sawtooth, triangle and noise sounds, sweeps, beeps, binaural beats and a hearing-limit test. A live oscilloscope and spectrum show the sound, and a guide explains each frequency band, from sub-bass to near-ultrasound, with presets, myths and safety tips. Also called a frequency generator, signal generator or audio test-tone app.">
+<meta name="claude:search" content="A tone generator that plays any frequency from 1 Hz to the top of hearing, with sine, square, sawtooth, triangle and noise sounds, sweeps, beeps, binaural beats and a hearing-limit test. A live oscilloscope and spectrum show the sound, and a guide explains each frequency band, from sub-bass to near-ultrasound, with presets, relaxation sounds and breathing guides, an evidence check on animal-repellent tones, myths and safety tips. Also called a frequency generator, signal generator or audio test-tone app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -97,6 +97,7 @@ label{display:grid;gap:3px;font-size:14px;color:var(--dim)}
     </div>
     <div id="volWarn"></div>
     <button class="play" id="play">▶ Play</button>
+    <div id="riskNow" aria-live="polite"></div>
   </div>
 
   <div class="card viz">
@@ -192,6 +193,58 @@ label{display:grid;gap:3px;font-size:14px;color:var(--dim)}
 </section>
 
 <style>
+.relax{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.relax button{display:grid;text-align:left;padding:14px;min-height:96px;border-radius:18px;gap:4px;align-content:start}
+.relax b{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-size:18px}
+.relax span{font-size:14px;color:var(--dim)}
+.relax em{font-style:normal;font-size:12.5px;color:var(--acc2);font-weight:600}
+.relaxbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.relaxbar label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+#breathCue{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-size:clamp(28px,5vw,44px);font-weight:700;color:var(--acc2);min-height:1.2em;margin:0}
+#breathBall{width:56px;height:56px;border-radius:50%;background:var(--acc2);opacity:.85;transform:scale(.5);transition:transform .2s linear}
+.cue{display:flex;align-items:center;gap:16px;min-height:64px}
+</style>
+<section class="guide">
+  <h2>Relax: sounds for mind and body</h2>
+  <p>Calm backgrounds, drones and breathing guides. Slow breathing (around 6 breaths a minute) is the best-supported way to relax the body with sound; noise and drones mainly help by masking distractions. Binaural beats are a nice sound, but don't expect more than that.</p>
+  <div class="relaxbar">
+    <label>Sleep timer
+      <select id="sleepT"><option value="0" selected>Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select>
+    </label>
+    <div class="cue"><div id="breathBall" aria-hidden="true"></div><p id="breathCue" aria-live="polite"></p></div>
+  </div>
+  <div class="relax" id="relax"></div>
+</section>
+
+<style>
+.rep{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rc{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:8px;align-content:start}
+.rc .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rc h3{margin:0;font-size:20px}
+.vd{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.vd.no{background:color-mix(in srgb,#e5484d 18%,transparent);color:light-dark(#b4232a,#ff8a8f)}
+.vd.meh{background:color-mix(in srgb,#f5a524 20%,transparent);color:light-dark(#8a5a00,#ffc46b)}
+.rc p{margin:0;font-size:15px}
+.rc .k{color:var(--dim);font-size:14px}
+.rc .ok{font-size:14px;border-top:1px solid var(--line);padding-top:8px}
+.rc .ok b{color:var(--acc2)}
+.rks{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.rk{font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:999px;line-height:1.5;color:var(--ink)}
+.rk::before{content:"";display:inline-block;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid currentColor;margin-right:5px;vertical-align:0}
+.rk.danger{background:color-mix(in srgb,#e5484d 20%,transparent);color:light-dark(#b4232a,#ff8a8f)}
+.rk.caution{background:color-mix(in srgb,#f5a524 22%,transparent);color:light-dark(#8a5a00,#ffc46b)}
+#riskNow{font-size:14px;margin-top:8px;min-height:0}
+#riskNow:empty{display:none}
+.rc button{justify-self:start;font-size:14px;min-height:40px}
+.rc button:disabled{opacity:.55;cursor:not-allowed}
+</style>
+<section class="guide">
+  <h2>Repellent tones for mosquitoes, snakes, dogs and more: mostly myths</h2>
+  <p>Apps and gadgets claim certain sounds drive animals away. Here's what research has found for each. The buttons play the frequencies those products use, so you can hear (or not hear) them, at a capped low volume. Please don't use them to bother pets or stray animals.</p>
+  <div class="rep" id="rep"></div>
+</section>
+
+<style>
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 @media(max-width:860px){.facts{grid-template-columns:minmax(0,1fr)}}
 .facts .card h3{margin:0 0 8px;font-size:20px}
@@ -210,11 +263,12 @@ label{display:grid;gap:3px;font-size:14px;color:var(--dim)}
     </ul></div>
     <div class="card"><h3>Myths</h3><ul>
       <li><b>"Healing" frequencies</b> (432 Hz, 528 Hz, solfeggio tones): no good evidence of any health effect. They're just pitches.</li>
-      <li><b>Mosquito-repellent sounds</b>: studies have found ultrasonic repellers don't keep mosquitoes away.</li>
+      <li><b>Repellent sounds</b> for mosquitoes, pests, snakes or birds: see the section above. The research says they don't work.</li>
       <li><b>Binaural beats</b> for focus or sleep: research results are mixed and effects small at best.</li>
       <li><b>The "brown note"</b> (a bass tone that upsets your stomach): tested and debunked.</li>
     </ul></div>
     <div class="card warn"><h3>Protect your ears (and pets)</h3><ul>
+      <li><span class="rk danger">Red tags</span> mark sounds that can harm hearing if played loud. <span class="rk caution">Amber tags</span> mean use with care. Tagged sounds start at a lower volume.</li>
       <li>Start quiet and raise slowly, <b>especially with headphones</b>. Pure tones can be louder than they seem, and 2–5 kHz is where ears are most sensitive.</li>
       <li>Stop if you notice ringing, fullness or discomfort.</li>
       <li>High tones you can't hear may still be loud. Don't push volume up for 17–24 kHz.</li>
@@ -235,33 +289,79 @@ const BANDS = [
   { n: 'Bass', lo: 60, hi: 250, c: '#2f8fff', what: 'Warmth and punch: bass guitar, the low end of male voices, the body of drums.', use: 'Speaker tests, tuning bass instruments, checking room boom.', tries: [100, 150] },
   { n: 'Low mids', lo: 250, hi: 500, c: '#13b3a6', what: 'The body of most instruments and voices. Too much sounds muddy or boxy.', use: 'Middle C is 261.6 Hz. A good range for gentle notification tones.', tries: [262, 440] },
   { n: 'Mids', lo: 500, hi: 2000, c: '#45c86a', what: 'Where most of speech lives. Telephone audio covers about 300–3,400 Hz.', use: '1,000 Hz is the standard test tone for checking levels and hearing tests.', tries: [1000, 1500] },
-  { n: 'Upper mids', lo: 2000, hi: 4000, c: '#c3c82a', what: 'The ear is most sensitive here. Consonants, a baby\'s cry, smoke alarms (around 3 kHz).', use: 'Alarms and beeps that cut through noise. Keep the volume low: it gets harsh fast.', tries: [3000] },
+  { risk: ['harsh'], n: 'Upper mids', lo: 2000, hi: 4000, c: '#c3c82a', what: 'The ear is most sensitive here. Consonants, a baby\'s cry, smoke alarms (around 3 kHz).', use: 'Alarms and beeps that cut through noise. Keep the volume low: it gets harsh fast.', tries: [3000] },
   { n: 'Presence', lo: 4000, hi: 6000, c: '#f0a81f', what: 'Clarity and edge: the bite of guitars, the "s" and "t" sounds in speech.', use: 'Testing tweeters and speech clarity.', tries: [5000] },
   { n: 'Brilliance', lo: 6000, hi: 16000, c: '#ff7a3d', what: 'Sparkle and air: cymbals, the shimmer above voices. Hearing loss with age starts up here.', use: 'Hearing checks: many adults over 50 struggle above about 12 kHz.', tries: [8000, 12000] },
-  { n: 'Top of hearing', lo: 16000, hi: 20000, c: '#ff4f6d', what: 'Faint and piercing, often only heard by young people. 17.4 kHz is the "mosquito tone" most people over about 25 can\'t hear.', use: 'Hearing-age tests, checking how high a speaker reaches.', tries: [17400, 19000] },
-  { n: 'Near-ultrasound', lo: 20000, hi: 24000, c: '#d43fa6', what: 'Above human hearing, but phones can still play some of it. Dogs and cats hear it easily.', use: 'Phone sensing (the sonar apps use 18–22 kHz), data-over-sound, presence detection.', tries: [20000, 21000] }
+  { risk: ['hf'], n: 'Top of hearing', lo: 16000, hi: 20000, c: '#ff4f6d', what: 'Faint and piercing, often only heard by young people. 17.4 kHz is the "mosquito tone" most people over about 25 can\'t hear.', use: 'Hearing-age tests, checking how high a speaker reaches.', tries: [17400, 19000] },
+  { risk: ['hf', 'pets'], n: 'Near-ultrasound', lo: 20000, hi: 24000, c: '#d43fa6', what: 'Above human hearing, but phones can still play some of it. Dogs and cats hear it easily.', use: 'Phone sensing (the sonar apps use 18–22 kHz), data-over-sound, presence detection.', tries: [20000, 21000] }
 ];
 const PRESETS = [
   { t: 'A4 = 440 Hz', s: 'Concert pitch for tuning instruments', f: 440, w: 'sine' },
   { t: 'Sa (C4) = 261.6 Hz', s: 'Tanpura / harmonium drone reference', f: 261.63, w: 'triangle' },
   { t: '1 kHz test tone', s: 'Standard level and hearing-test reference', f: 1000, w: 'sine' },
   { t: '50 Hz mains hum', s: 'The buzz of Indian electrical wiring', f: 50, w: 'sawtooth' },
-  { t: 'Speaker sweep 20 Hz–20 kHz', s: 'Hear where your speaker starts and stops', sweep: [20, 20000, 20] },
+  { risk: ['hf'], t: 'Speaker sweep 20 Hz–20 kHz', s: 'Hear where your speaker starts and stops', sweep: [20, 20000, 20] },
   { t: 'Bass rattle finder', s: 'Slow sweep 30–200 Hz to find buzzing objects', sweep: [30, 200, 30] },
   { t: 'Left / right check', s: '500 Hz beeps, left then right', lr: true },
-  { t: 'Mosquito tone 17.4 kHz', s: 'Can you still hear it? Keep volume low', f: 17400, w: 'sine' },
-  { t: 'Sonar tone 19 kHz', s: 'The tone the breathing app uses', f: 19000, w: 'sine' },
-  { t: 'Alarm beeps 3 kHz', s: 'Smoke-alarm pitch, short beeps', f: 3000, w: 'square', beep: [150, 150] },
-  { t: 'Relaxing binaural (theta)', s: '200 Hz base, 6 Hz beat · headphones', bin: [200, 6] },
-  { t: 'Pink noise', s: 'Even, natural-sounding noise for sleep or masking', noise: 'pink' },
-  { t: 'Brown noise', s: 'Deep, rumbling noise, like a waterfall', noise: 'brown' }
+  { risk: ['hf', 'pets'], t: 'Mosquito tone 17.4 kHz', s: 'Can you still hear it? Keep volume low', f: 17400, w: 'sine' },
+  { risk: ['hf', 'pets'], t: 'Sonar tone 19 kHz', s: 'The tone the breathing app uses', f: 19000, w: 'sine' },
+  { risk: ['harsh'], t: 'Alarm beeps 3 kHz', s: 'Smoke-alarm pitch, short beeps', f: 3000, w: 'square', beep: [150, 150] },
+  { risk: ['drive'], t: 'Relaxing binaural (theta)', s: '200 Hz base, 6 Hz beat · headphones', bin: [200, 6] },
+  { risk: ['baby'], t: 'Pink noise', s: 'Even, natural-sounding noise for sleep or masking', noise: 'pink' },
+  { risk: ['baby'], t: 'Brown noise', s: 'Deep, rumbling noise, like a waterfall', noise: 'brown' }
+];
+const RISK = {
+  hf: ['danger', 'Ear risk if loud', 'Very high tones can cause headaches, ear pain or ringing at high volume, even when they sound faint. Keep the volume low, especially in headphones.'],
+  harsh: ['danger', 'Harsh: keep it low', 'Ears are most sensitive at 2–5 kHz. Loud tones here can damage hearing quickly.'],
+  pets: ['caution', 'Bothers pets', 'Dogs, cats and small pets like hamsters hear these tones clearly and may be stressed by them.'],
+  drive: ['caution', 'Not while driving', 'Can make you drowsy. Don\'t use while driving or operating machinery.'],
+  dizzy: ['caution', 'Stop if dizzy', 'Breath holds can make you lightheaded. Breathe normally if you feel dizzy, and skip the holds if you have a heart or lung condition or are pregnant.'],
+  baby: ['caution', 'Babies: keep it quiet', 'For infants, keep the volume low and the phone well away from the cot. Loud all-night noise may harm developing hearing.']
+};
+const riskPills = list => (list || []).map(k => `<span class="rk ${RISK[k][0]}" title="${RISK[k][2]}">${RISK[k][1]}</span>`).join('');
+const riskText = list => (list || []).map(k => RISK[k][2]).join(' ');
+const isDanger = list => (list || []).some(k => RISK[k][0] === 'danger');
+const RELAX = [
+  { id: 'pace6', t: 'Slow breathing · 6 per minute', s: 'In for 4 s as the tone rises, out for 6 s as it falls. Calms heart rate within minutes.', tag: 'Body · best evidence', pace: [4, 0, 6, 0] },
+  { risk: ['dizzy'], id: 'pace478', t: '4-7-8 breathing', s: 'In 4 s, hold 7 s, out 8 s. A popular wind-down before sleep.', tag: 'Body · sleep', pace: [4, 7, 8, 0] },
+  { risk: ['dizzy'], id: 'box', t: 'Box breathing', s: 'In 4, hold 4, out 4, hold 4. Used to steady nerves before stress.', tag: 'Body · focus', pace: [4, 4, 4, 4] },
+  { risk: ['baby'], id: 'waves', t: 'Ocean waves', s: 'Deep noise that swells and fades about every 10 seconds.', tag: 'Mind · sleep' },
+  { id: 'rain', t: 'Soft rain', s: 'Bright, gentle hiss that masks traffic and chatter.', tag: 'Mind · focus' },
+  { id: 'drone', t: 'Tanpura-style drone (Sa–Pa)', s: 'A warm, shimmering Sa–Pa–Sa drone for meditation or practice.', tag: 'Mind · meditation' },
+  { risk: ['baby'], id: 'brown', t: 'Brown noise', s: 'Low rumble like a distant waterfall. Popular for sleep and focus.', tag: 'Mind · sleep', noise: 'brown' },
+  { risk: ['baby'], id: 'pink', t: 'Pink noise', s: 'Balanced, natural noise. Good for masking sounds at night.', tag: 'Mind · sleep', noise: 'pink' },
+  { risk: ['drive'], id: 'alpha', t: 'Binaural alpha (10 Hz)', s: '200 Hz base, 10 Hz beat. Calm, awake mood. Headphones needed.', tag: 'Mind · weak evidence', bin: [200, 10] },
+  { risk: ['drive'], id: 'delta', t: 'Binaural delta (2 Hz)', s: '150 Hz base, 2 Hz beat. Slow, sleepy pulse. Headphones needed.', tag: 'Mind · weak evidence', bin: [150, 2] }
+];
+const REPEL = [
+  { n: 'Mosquitoes', v: 'no', vt: "Doesn't work", claim: 'Claim: 15–20 kHz tones mimic dragonflies or male mosquitoes and scare biting females away.',
+    ev: 'A Cochrane review of 10 field studies found no effect on bites, and the reviewers say more research is unlikely to change that.',
+    ok: 'Nets, screens, DEET or picaridin repellent, and emptying standing water.', play: { sweep: [15000, 20000, 6] }, risk: ['hf', 'pets'], btn: 'Play claimed 15–20 kHz sweep' },
+  { n: 'Cockroaches, ants, spiders', v: 'no', vt: "Doesn't work", claim: 'Claim: ultrasonic plug-ins drive insects out.',
+    ev: 'Scientific tests found no effect on German cockroaches or bed bugs, and the US FTC has warned makers about unsupported claims.',
+    ok: 'Seal gaps, keep food sealed, use gel baits.', play: { f: 20000 }, risk: ['hf', 'pets'], btn: 'Play 20 kHz' },
+  { n: 'Rats and mice', v: 'meh', vt: 'Short-lived at best', claim: 'Claim: 32–62 kHz ultrasound irritates rodents.',
+    ev: 'Rodents may react at first but usually get used to it within days, and the sound doesn\'t pass through walls or furniture. Those frequencies are also far above what a phone can play.',
+    ok: 'Block entry holes, snap traps, remove food sources.', play: null, btn: 'Too high for a phone' },
+  { n: 'Dogs', v: 'meh', vt: 'Sometimes, briefly', claim: 'Claim: ultrasonic deterrents (often 25 kHz, very loud) make dogs back off.',
+    ev: 'In a 1990 study, no frequency or loudness repelled every dog. A phone tops out around 20–22 kHz and is far quieter than those devices. A frightened dog can become more aggressive.',
+    ok: 'Stay calm, don\'t run, turn sideways, put a bag or umbrella between you and the dog.', play: { f: 21000 }, risk: ['hf', 'pets'], btn: 'Play 21 kHz (low volume)' },
+  { n: 'Snakes', v: 'no', vt: "Doesn't work", claim: 'Claim: high-pitched sounds keep snakes away.',
+    ev: 'Snakes have no outer ears and hear only low sounds, roughly below 600 Hz, partly through ground vibration. High tones are silent to them.',
+    ok: 'Clear long grass and clutter, seal gaps, use a torch at night, stamp as you walk, and call a snake rescuer.', play: null, btn: 'No tone helps' },
+  { n: 'Bats', v: 'no', vt: 'Unproven', claim: 'Claim: ultrasound jams bat echolocation and makes them leave.',
+    ev: 'University extension experts say ultrasonic devices sold for bats, birds and rodents have no research showing they work. Bats call at 20–120 kHz, mostly beyond a phone.',
+    ok: 'Seal openings after bats leave at dusk. They eat huge numbers of mosquitoes, so help them move rather than harming them.', play: { f: 21500 }, risk: ['hf', 'pets'], btn: 'Play 21.5 kHz' },
+  { n: 'Birds and pigeons', v: 'no', vt: "Doesn't work", claim: 'Claim: ultrasonic bird repellers clear balconies and roofs.',
+    ev: 'Birds can\'t hear ultrasound, and tests on pigeons found ultrasonic devices made no difference.',
+    ok: 'Bird spikes, netting on balconies, and not leaving food out.', play: null, btn: 'Birds can\'t hear ultrasound' }
 ];
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const SARGAM = ['Sa', 're', 'Re', 'ga', 'Ga', 'ma', 'Ma', 'Pa', 'dha', 'Dha', 'ni', 'Ni'];
 
 // ---------- state ----------
 let ctx, master, panner, analyser, src = null, src2 = null, gate, playing = false, wave = 'sine', noise = null, mode = 'tone';
-let freq = 440, sweepInfo = null, beepTimer = null, hearInfo = null, nyq = 24000;
+let itemRisk = [], freq = 440, sweepInfo = null, beepTimer = null, hearInfo = null, nyq = 24000, prog = null, progNodes = [], progTimer = null, paceInfo = null, sleepTimer = null;
 const LOGMIN = Math.log(1), LOGMAX = () => Math.log(nyq);
 
 const bandOf = f => BANDS.find(b => f >= b.lo && f < b.hi) || BANDS[BANDS.length - 1];
@@ -274,10 +374,14 @@ const fmt = f => f >= 1000 ? (Math.round(f) === f ? f.toLocaleString('en-IN') : 
 // ---------- UI build ----------
 $('strip').innerHTML = BANDS.map(b => { const w = (Math.log(b.hi) - Math.log(b.lo)) / (Math.log(24000)) * 100; return `<i style="width:${w}%;background:${b.c}"></i>`; }).join('') + '<span id="mark"></span>';
 $('bands').innerHTML = BANDS.map((b, i) => `<div class="b"><span class="sw" style="background:${b.c}"></span>
-  <div><h3>${b.n}</h3><div class="r">${fmt(b.lo)}–${fmt(b.hi)} Hz</div></div>
+  <div><h3>${b.n}</h3><div class="r">${fmt(b.lo)}–${fmt(b.hi)} Hz</div>${b.risk ? '<div class="rks">' + riskPills(b.risk) + '</div>' : ''}</div>
   <div><p>${b.what}</p><div class="u">${b.use}</div></div>
   <div class="tries">${b.tries.map(f => `<button data-try="${f}">Play ${fmt(f)} Hz</button>`).join('')}</div></div>`).join('');
-$('presets').innerHTML = PRESETS.map((p, i) => `<button data-pre="${i}"><b>${p.t}</b><span>${p.s}</span></button>`).join('');
+$('presets').innerHTML = PRESETS.map((p, i) => `<button data-pre="${i}"><b>${p.t}</b><span>${p.s}</span>${p.risk ? '<span class="rks">' + riskPills(p.risk) + '</span>' : ''}</button>`).join('');
+$('relax').innerHTML = RELAX.map(r => `<button data-relax="${r.id}"><em>${r.tag}</em><b>${r.t}</b><span>${r.s}</span>${r.risk ? '<span class="rks">' + riskPills(r.risk) + '</span>' : ''}</button>`).join('');
+$('rep').innerHTML = REPEL.map((r, i) => `<div class="rc"><div class="hd"><h3>${r.n}</h3><span class="vd ${r.v}">${r.vt}</span></div>${r.risk ? '<div class="rks">' + riskPills(r.risk) + '</div>' : ''}
+  <p class="k">${r.claim}</p><p>${r.ev}</p><p class="ok"><b>What works instead:</b> ${r.ok}</p>
+  <button data-rep="${i}" ${r.play ? '' : 'disabled'}>${r.btn}</button></div>`).join('');
 { let h = ''; for (let m = 24; m <= 108; m++) { const f = 440 * 2 ** ((m - 69) / 12), nm = NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); h += `<option value="${m}">${nm} · ${f.toFixed(f < 100 ? 2 : 1)} Hz${m % 12 === 0 ? ' · Sa' : ''}</option>`; } $('note').innerHTML = '<option value="">Pick a note…</option>' + h; }
 
 function showFreq(f) {
@@ -287,6 +391,7 @@ function showFreq(f) {
   $('bandTag').textContent = b.n;
   $('noteTag').textContent = nt.name + ' · ' + (Math.abs(nt.cents) <= 1 ? 'exact' : (nt.cents > 0 ? '+' : '') + nt.cents + ' cents');
   $('bandDesc').textContent = b.what;
+  const rl = [...new Set([...(b.risk || []), ...itemRisk])]; $('riskNow').innerHTML = rl.length ? riskPills(rl) + ' <span style="color:var(--dim)">' + riskText(rl) + '</span>' : '';
   $('mark').style.left = Math.max(0, Math.min(100, Math.log(f) / Math.log(24000) * 100)) + '%';
 }
 function setFreq(f, from) {
@@ -329,7 +434,9 @@ function noiseBuffer(kind) {
   return buf;
 }
 function stopSources() {
-  clearTimeout(beepTimer); beepTimer = null; sweepInfo = null;
+  clearTimeout(beepTimer); beepTimer = null; sweepInfo = null; clearTimeout(progTimer); progTimer = null; paceInfo = null;
+  for (const s of progNodes) { try { s.stop(ctx.currentTime + 0.06); } catch (e) {} } progNodes = [];
+  $('breathCue').textContent = ''; $('breathBall').style.transform = 'scale(.5)';
   for (const s of [src, src2]) if (s) { try { s.stop(ctx.currentTime + 0.06); } catch (e) {} }
   src = src2 = null;
 }
@@ -337,6 +444,7 @@ function build() {
   stopSources();
   gate = ctx.createGain(); gate.gain.value = 1; gate.connect(panner);
   const t = ctx.currentTime;
+  if (prog) { buildProg(prog, t); return; }
   if (noise) {
     src = ctx.createBufferSource(); src.buffer = noiseBuffer(noise); src.loop = true; src.connect(gate); src.start();
     return;
@@ -379,16 +487,79 @@ async function play() {
   try { await ctx.resume(); } catch (e) {}
   build();
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.03);
-  playing = true; $('play').textContent = '■ Stop'; $('play').classList.add('on'); $('hearBtn').disabled = mode !== 'hear';
+  playing = true; armSleep(); $('play').textContent = '■ Stop'; $('play').classList.add('on'); $('hearBtn').disabled = mode !== 'hear';
   if (mode === 'hear') { $('hearRes').textContent = 'Listening…'; $('hearNote').textContent = ''; }
 }
 function stop() {
-  if (!ctx) return; playing = false;
+  if (!ctx) return; playing = false; clearTimeout(sleepTimer); sleepTimer = null;
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
   setTimeout(() => { if (!playing) stopSources(); }, 150);
   $('play').textContent = '▶ Play'; $('play').classList.remove('on'); $('hearBtn').disabled = true;
 }
 const restart = () => { if (playing) { build(); } };
+
+
+// ---------- relaxation programs ----------
+function noiseSrc(kind) { const n = ctx.createBufferSource(); n.buffer = noiseBuffer(kind); n.loop = true; n.start(); progNodes.push(n); return n; }
+function lfo(rate, depth, target, base) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g).connect(target); if (base != null) target.value = base; o.start(); progNodes.push(o); return o; }
+function buildProg(id, t) {
+  if (id === 'waves') {
+    const n = noiseSrc('brown'), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    lp.type = 'lowpass'; n.connect(lp).connect(g).connect(gate);
+    lfo(0.09, 0.45, g.gain, 0.55); lfo(0.09, 500, lp.frequency, 800);
+    $('bandDesc').textContent = 'Ocean waves: filtered brown noise swelling about every 11 seconds.';
+  } else if (id === 'rain') {
+    const n = noiseSrc('pink'), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 9000; g.gain.value = 1.3;
+    n.connect(hp).connect(lp).connect(g).connect(gate);
+    const b = noiseSrc('brown'), bg = ctx.createGain(); bg.gain.value = 0.35; b.connect(bg).connect(gate);
+    $('bandDesc').textContent = 'Soft rain: pink noise with the low end trimmed, over a quiet rumble.';
+  } else if (id === 'drone') {
+    const notes = [[65.41, 0.22], [130.81, 0.32], [196.0, 0.26], [261.63, 0.2], [392.0, 0.08]];
+    notes.forEach(([f, a], i) => {
+      for (const det of [-1.5, 1.5]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det;
+        o.connect(g).connect(gate); lfo(0.13 + i * 0.07, a * 0.35, g.gain, a * 0.5); o.start(); progNodes.push(o);
+      }
+    });
+    $('bandDesc').textContent = 'Drone on Sa (C) with Pa (G): low Sa, Sa, Pa, upper Sa and a soft upper Pa, gently shimmering. Use headphones to hear the low notes.';
+  } else {
+    const r = RELAX.find(x => x.id === id);
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.connect(g).connect(gate); o.start(); progNodes.push(o);
+    paceInfo = { p: r.pace, o, g, t0: t }; paceCycle(t);
+    $('bandDesc').textContent = r.t + ': follow the tone and the circle. Rising = breathe in, steady = hold, falling = breathe out.';
+  }
+}
+function paceCycle(t) {
+  const P = paceInfo; if (!P) return;
+  const [inh, h1, exh, h2] = P.p, lo = 196, hi = 294, f = P.o.frequency, g = P.g.gain;
+  f.cancelScheduledValues(t); g.cancelScheduledValues(t);
+  f.setValueAtTime(lo, t); f.exponentialRampToValueAtTime(hi, t + inh); f.setValueAtTime(hi, t + inh + h1); f.exponentialRampToValueAtTime(lo, t + inh + h1 + exh);
+  g.setValueAtTime(0.25, t); g.linearRampToValueAtTime(0.9, t + inh); g.setValueAtTime(h1 ? 0.5 : 0.9, t + inh + 0.4); g.setValueAtTime(h1 ? 0.5 : 0.9, t + inh + h1);
+  g.linearRampToValueAtTime(0.25, t + inh + h1 + exh); if (h2) g.setValueAtTime(0.12, t + inh + h1 + exh + 0.4);
+  P.t0 = t; const len = inh + h1 + exh + h2;
+  progTimer = setTimeout(() => paceCycle(P.t0 + len), (len - 0.3) * 1000);
+}
+function paceCue() {
+  const P = paceInfo; if (!P || !ctx) return null;
+  const [inh, h1, exh, h2] = P.p, e = ctx.currentTime - P.t0; let txt, sc, left;
+  if (e < inh) { txt = 'Breathe in'; sc = 0.5 + 0.5 * e / inh; left = inh - e; }
+  else if (e < inh + h1) { txt = 'Hold'; sc = 1; left = inh + h1 - e; }
+  else if (e < inh + h1 + exh) { const q = (e - inh - h1) / exh; txt = 'Breathe out'; sc = 1 - 0.5 * q; left = inh + h1 + exh - e; }
+  else { txt = 'Hold'; sc = 0.5; left = inh + h1 + exh + h2 - e; }
+  $('breathCue').textContent = txt + ' · ' + Math.max(1, Math.ceil(left));
+  $('breathBall').style.transform = 'scale(' + sc.toFixed(3) + ')';
+  return P.o.frequency.value;
+}
+function buildDescFix(R) { /* program builders already wrote their own description; re-apply after showFreq */
+  const d = { waves: 'Ocean waves: filtered brown noise swelling about every 11 seconds.', rain: 'Soft rain: pink noise with the low end trimmed, over a quiet rumble.', drone: 'Drone on Sa (C) with Pa (G): low Sa, Sa, Pa, upper Sa and a soft upper Pa, gently shimmering. Use headphones to hear the low notes.' }[R.id];
+  $('bandDesc').textContent = d || (R.t + ': follow the tone and the circle. Rising = breathe in, steady = hold, falling = breathe out.');
+}
+function armSleep() {
+  clearTimeout(sleepTimer); sleepTimer = null;
+  const m = +$('sleepT').value; if (!m || !playing) return;
+  sleepTimer = setTimeout(() => { if (!playing) return; master.gain.setTargetAtTime(0, ctx.currentTime, 6); setTimeout(stop, 20000); }, m * 60000);
+}
 
 // ---------- live readout during sweeps / hearing test ----------
 function curFreq() {
@@ -403,6 +574,7 @@ function curFreq() {
     }
     return s.kind === 'log' ? s.a * (s.b / s.a) ** p : s.a + (s.b - s.a) * p;
   }
+  if (paceInfo) return paceCue();
   if (mode === 'hear' && hearInfo) { const p = Math.min(1, (t - hearInfo.t0) / hearInfo.dur); if (p >= 1) { hearDone(hearInfo.f2, true); return hearInfo.f2; } return hearInfo.f1 * (hearInfo.f2 / hearInfo.f1) ** p; }
   return null;
 }
@@ -448,24 +620,25 @@ requestAnimationFrame(draw);
 
 // ---------- events ----------
 $('play').onclick = () => playing ? stop() : play();
-$('fslider').oninput = e => setFreq(Math.exp(LOGMIN + (LOGMAX() - LOGMIN) * e.target.value / 1000), 'slider');
-$('fin').oninput = e => { const v = +e.target.value; if (v >= 1) setFreq(v, 'input'); };
-document.querySelectorAll('.steps button').forEach(b => b.onclick = () => setFreq(b.dataset.mul ? freq * +b.dataset.mul : Math.round(freq) + +b.dataset.add));
-$('note').onchange = e => { if (e.target.value) setFreq(440 * 2 ** ((+e.target.value - 69) / 12)); };
-function setWave(w) { wave = w; noise = null; document.querySelectorAll('#wave button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); document.querySelectorAll('#noise button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (playing) { if (src && src.type && !src2 && mode !== 'hear') src.type = w; else restart(); } }
-function setNoise(n) { noise = n; document.querySelectorAll('#noise button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === n)); document.querySelectorAll('#wave button').forEach(b => b.setAttribute('aria-pressed', 'false')); restart(); }
+$('fslider').oninput = e => (itemRisk = [], setFreq(Math.exp(LOGMIN + (LOGMAX() - LOGMIN) * e.target.value / 1000), 'slider'));
+$('fin').oninput = e => { itemRisk = []; const v = +e.target.value; if (v >= 1) setFreq(v, 'input'); };
+document.querySelectorAll('.steps button').forEach(b => b.onclick = () => (itemRisk = [], setFreq(b.dataset.mul ? freq * +b.dataset.mul : Math.round(freq) + +b.dataset.add)));
+$('note').onchange = e => { itemRisk = []; if (e.target.value) setFreq(440 * 2 ** ((+e.target.value - 69) / 12)); };
+function setWave(w) { wave = w; noise = null; if (prog) { prog = null; if (playing) restart(); } document.querySelectorAll('#wave button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); document.querySelectorAll('#noise button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (playing) { if (src && src.type && !src2 && mode !== 'hear') src.type = w; else restart(); } }
+function setNoise(n) { noise = n; prog = null; document.querySelectorAll('#noise button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === n)); document.querySelectorAll('#wave button').forEach(b => b.setAttribute('aria-pressed', 'false')); restart(); }
 document.querySelectorAll('#wave button').forEach(b => b.onclick = () => { if (noise && playing) { noise = null; setWave(b.dataset.w); restart(); } else setWave(b.dataset.w); });
 document.querySelectorAll('#noise button').forEach(b => b.onclick = () => setNoise(b.dataset.n));
+$('sleepT').onchange = armSleep;
 $('vol').oninput = () => { volWarn(); if (playing) master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.03); };
 $('pan').oninput = () => { if (ctx) applyPan(); };
 function setMode(m) {
-  mode = m;
+  mode = m; prog = null;
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-selected', b.dataset.m === m));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === m));
   if (m === 'bin' || m === 'hear') { if (noise) setWave('sine'); }
   if (playing) restart(); $('hearBtn').disabled = !(playing && m === 'hear');
 }
-document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+document.querySelectorAll('.modes button').forEach(b => b.onclick = () => { itemRisk = []; setMode(b.dataset.m); showFreq(freq); });
 for (const id of ['sw1', 'sw2', 'swt', 'swk', 'swr']) $(id).onchange = () => { if (mode === 'sweep') restart(); };
 for (const id of ['bbase', 'bbeat']) $(id).oninput = () => { binInfo(); if (mode === 'bin' && playing && src && src2) { const b = +$('bbase').value || 200; src.frequency.setTargetAtTime(b, ctx.currentTime, 0.02); src2.frequency.setTargetAtTime(b + (+$('bbeat').value || 6), ctx.currentTime, 0.02); setFreq(b, 'bin'); } };
 function binInfo() {
@@ -473,15 +646,42 @@ function binInfo() {
   $('binInfo').textContent = 'Left ear ' + fmt(+$('bbase').value || 200) + ' Hz, right ear ' + fmt((+$('bbase').value || 200) + b) + ' Hz → ' + b + ' Hz beat, the ' + name + ' by EEG naming.';
 }
 document.addEventListener('click', e => {
+  const rx = e.target.closest('[data-relax]');
+  if (rx) {
+    const R = RELAX.find(x => x.id === rx.dataset.relax);
+    if (R.noise) { setMode('tone'); setNoise(R.noise); }
+    else if (R.bin) { noise = null; setWave('sine'); $('bbase').value = R.bin[0]; $('bbeat').value = R.bin[1]; binInfo(); setMode('bin'); }
+    else { noise = null; setMode('tone'); prog = R.id; setFreq(R.pace ? 196 : R.id === 'drone' ? 130.81 : 400); }
+    if (+$('vol').value > 40) { $('vol').value = 30; volWarn(); }
+    if (!playing) play(); else { restart(); master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.05); armSleep(); }
+    itemRisk = R.risk || []; showFreq(freq);
+    if (!prog) $('bandDesc').textContent = R.t + ': ' + R.s;
+    else if (R.id === 'waves' || R.id === 'rain' || R.id === 'drone' || R.pace) buildDescFix(R);
+    return;
+  }
+  const rp = e.target.closest('[data-rep]');
+  if (rp) {
+    const P = REPEL[+rp.dataset.rep].play; if (!P) return; const RR = REPEL[+rp.dataset.rep];
+    if (+$('vol').value > 20) { $('vol').value = 20; }
+    noise = null; setWave('sine');
+    if (P.sweep) { $('sw1').value = P.sweep[0]; $('sw2').value = P.sweep[1]; $('swt').value = P.sweep[2]; $('swr').value = 'pp'; setMode('sweep'); }
+    else { setMode('tone'); setFreq(Math.min(P.f, nyq - 200)); }
+    volWarn(); itemRisk = RR.risk || []; showFreq(freq);
+    if (!playing) play(); else { restart(); master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.05); }
+    window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return;
+  }
   const t = e.target.closest('[data-try]');
-  if (t) { setMode('tone'); if (noise) setWave('sine'); setFreq(+t.dataset.try); if (!playing) play(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+  if (t) { if ((+t.dataset.try >= 16000 || (+t.dataset.try >= 2000 && +t.dataset.try <= 5000)) && +$('vol').value > 25) $('vol').value = 25; setMode('tone'); if (noise) setWave('sine'); setFreq(+t.dataset.try); if (!playing) play(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   const p = e.target.closest('[data-pre]'); if (!p) return;
   const P = PRESETS[+p.dataset.pre];
+  if (isDanger(P.risk) && +$('vol').value > 25) $('vol').value = 25;
   if (P.noise) { setMode('tone'); setNoise(P.noise); }
   else if (P.sweep) { noise = null; setWave('sine'); $('sw1').value = P.sweep[0]; $('sw2').value = P.sweep[1]; $('swt').value = P.sweep[2]; $('swr').value = 'stop'; setMode('sweep'); }
   else if (P.bin) { noise = null; setWave('sine'); $('bbase').value = P.bin[0]; $('bbeat').value = P.bin[1]; binInfo(); setMode('bin'); }
   else if (P.lr) { noise = null; setWave('sine'); setFreq(500); $('bon').value = 250; $('boff').value = 250; setMode('beep'); lrDemo(); }
   else { noise = null; setWave(P.w); setFreq(P.f); if (P.beep) { $('bon').value = P.beep[0]; $('boff').value = P.beep[1]; setMode('beep'); } else setMode('tone'); }
+  itemRisk = P.risk || []; showFreq(freq);
   if (!playing) play(); else restart();
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
